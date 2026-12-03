@@ -26,7 +26,7 @@
     })();
   </script>
   <style>
-    .abf-wrap { max-width: 1280px; margin: 96px auto 60px; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
+    .abf-wrap { position: relative; z-index: 10; max-width: 1280px; margin: 96px auto 60px; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
     .abf-card { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 14px; padding: 18px 20px; backdrop-filter: blur(10px); }
     .abf-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .abf-head h1 { margin: 0; font-size: 1.35rem; color: #f8fafc; }
@@ -59,7 +59,7 @@
     .abf-summary { font-size: 0.8rem; color: #94a3b8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .abf-reasons { margin: 0; padding-left: 16px; font-size: 0.78rem; color: #cbd5e1; }
     .abf-actions { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.12); display: flex; gap: 6px; flex-wrap: wrap; }
-    .abf-actions .btn { padding: 5px 10px; font-size: 0.75rem; }
+    .abf-actions .btn { padding: 5px 10px; font-size: 0.75rem; position: relative; z-index: 2; pointer-events: auto; cursor: pointer; }
     .abf-panel-hidden { display: none; }
     dialog.abf-modal { background: transparent; border: none; padding: 0; max-width: 620px; width: 92vw; color: #f8fafc; }
     dialog.abf-modal::backdrop { background: rgba(2, 6, 23, 0.78); }

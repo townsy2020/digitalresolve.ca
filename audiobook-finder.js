@@ -201,12 +201,14 @@
 
     grid.querySelectorAll('.abf-like').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await apiFetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: btn.dataset.key, status: 'liked' }),
-        });
         btn.textContent = 'Liked ★';
+        try {
+          await apiFetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: btn.dataset.key, status: 'liked' }),
+          });
+        } catch (e) {}
       });
     });
 
@@ -232,12 +234,14 @@
 
     grid.querySelectorAll('.abf-dismiss').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await apiFetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: btn.dataset.key, status: 'dismissed' }),
-        });
         btn.closest('.abf-book')?.remove();
+        try {
+          await apiFetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: btn.dataset.key, status: 'dismissed' }),
+          });
+        } catch (e) {}
       });
     });
   }
