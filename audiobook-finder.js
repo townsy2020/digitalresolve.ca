@@ -405,6 +405,7 @@
     const strict = document.getElementById('abfStrictPov').checked;
     const adultOnly = document.getElementById('abfAdultOnly')?.checked ?? true;
     const seriesOnly = document.getElementById('abfSeriesOnly')?.checked ?? true;
+    const maleNarratorOnly = document.getElementById('abfMaleNarratorOnly')?.checked ?? true;
     const seriesFilter = seriesOnly ? 'entry_or_next' : 'all';
     const excludeTropes = Array.from(document.querySelectorAll('.abf-excl:checked')).map((el) => el.value).join(',');
     const status = document.getElementById('abfStatus');
@@ -414,6 +415,7 @@
       strict_pov: strict,
       adult_only: adultOnly,
       series_only: seriesOnly,
+      male_narrator_only: maleNarratorOnly,
       series_filter: seriesFilter,
       exclude_tropes: excludeTropes,
     };
