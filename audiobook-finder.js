@@ -127,6 +127,7 @@
               <span class="abf-badge match">${b.match_score}% Match</span>
               <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person (${esc(pov.label)})</span>
               ${b.series_badge ? `<span class="abf-badge pov-low">${esc(b.series_badge)}</span>` : ''}
+              ${b.download_ready ? '<span class="abf-badge pov-high">ABB Download Ready ✓</span>' : ''}
             </div>
             ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
             <div class="abf-summary">${esc(b.summary || 'No description available.')}</div>
