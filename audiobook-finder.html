@@ -148,6 +148,7 @@
       </div>
       <div class="abf-tabs">
         <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="saved">Saved Wishlist (<span id="abfSavedCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="library">Your Merged Library (<span id="abfLibCount">0</span>)</button>
       </div>
     </section>
@@ -155,6 +156,10 @@
     <section id="abfRecsTab">
       <div id="abfStatus" class="abf-sub" style="margin-bottom:10px;"></div>
       <div id="abfRecGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfSavedTab" class="abf-panel-hidden">
+      <div id="abfSavedGrid" class="abf-grid"></div>
     </section>
 
     <section id="abfLibTab" class="abf-panel-hidden">

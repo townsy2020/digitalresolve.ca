@@ -33,7 +33,7 @@
     }
   }
 
-  const state = { library: [], recommendations: [] };
+  const state = { library: [], recommendations: [], saved: [] };
 
   const esc = (s) =>
     String(s || '')
@@ -135,6 +135,8 @@
               ${b.reddit_url ? `<a class="btn btn-secondary" href="${esc(b.reddit_url)}" target="_blank" rel="noopener">Reddit</a>` : ''}
               ${b.facebook_url ? `<a class="btn btn-secondary" href="${esc(b.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ''}
               <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
+              <button type="button" class="btn btn-secondary abf-more" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.narrators || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim())}">More Like This</button>
+              <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' ? 'Saved ✓' : 'Save'}</button>
               <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
               <button type="button" class="btn btn-secondary abf-dismiss" data-key="${esc(b.fb_key)}">Dismiss</button>
             </div>
@@ -143,6 +145,31 @@
         `;
       })
       .join('');
+
+    grid.querySelectorAll('.abf-more').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.seed) {
+          document.getElementById('abfMood').value = btn.dataset.seed;
+          loadRecommendations();
+        }
+      });
+    });
+
+    grid.querySelectorAll('.abf-save').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await apiFetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: btn.dataset.key, status: 'saved' }),
+        });
+        btn.textContent = 'Saved ✓';
+        const book = state.recommendations.find((r) => r.fb_key === btn.dataset.key);
+        if (book && !state.saved.some((s) => s.fb_key === book.fb_key)) {
+          state.saved.push({ ...book, feedback: 'saved' });
+          renderSaved();
+        }
+      });
+    });
 
     grid.querySelectorAll('.abf-like').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -183,6 +210,45 @@
           body: JSON.stringify({ key: btn.dataset.key, status: 'dismissed' }),
         });
         btn.closest('.abf-book')?.remove();
+      });
+    });
+  }
+
+  function renderSaved() {
+    document.getElementById('abfSavedCount').textContent = state.saved.length;
+    const grid = document.getElementById('abfSavedGrid');
+    if (!grid) return;
+    if (!state.saved.length) {
+      grid.innerHTML = '<div class="abf-meta">No saved audiobooks yet. Click Save on any recommendation to bookmark it here.</div>';
+      return;
+    }
+    grid.innerHTML = state.saved.map((b) => `
+      <article class="abf-book">
+        <div class="abf-book-top">
+          ${b.cover_url ? `<img class="abf-cover" src="${esc(b.cover_url)}" alt="" loading="lazy" />` : '<div class="abf-cover"></div>'}
+          <div>
+            <h3>${esc(b.title)}</h3>
+            <div class="abf-meta">${esc((b.authors || []).join(', '))}${b.narrators?.length ? ` • ${esc(b.narrators.join(', '))}` : ''}</div>
+          </div>
+        </div>
+        <div class="abf-actions">
+          ${b.audible_url ? `<a class="btn btn-secondary" href="${esc(b.audible_url)}" target="_blank" rel="noopener">Audible</a>` : ''}
+          ${b.goodreads_url ? `<a class="btn btn-secondary" href="${esc(b.goodreads_url)}" target="_blank" rel="noopener">Goodreads</a>` : ''}
+          <button type="button" class="btn btn-secondary abf-prowlarr-saved" data-title="${esc(b.title)}">Prowlarr</button>
+          <button type="button" class="btn btn-secondary abf-unsave" data-key="${esc(b.fb_key)}">Remove</button>
+        </div>
+        <div class="abf-prowlarr-results abf-meta" style="display:none;padding-top:6px;"></div>
+      </article>
+    `).join('');
+    grid.querySelectorAll('.abf-unsave').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await apiFetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: btn.dataset.key, status: 'clear' }),
+        });
+        state.saved = state.saved.filter((s) => s.fb_key !== btn.dataset.key);
+        renderSaved();
       });
     });
   }
@@ -249,6 +315,8 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.recommendations = data.recommendations || [];
+      state.saved = state.recommendations.filter((r) => r.feedback === 'saved');
+      renderSaved();
       renderPills(data.source_status);
       renderTaste(data.profile);
       status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles using: ${(data.queries_used || []).join(' | ')}`;
@@ -262,9 +330,10 @@
     tab.addEventListener('click', () => {
       document.querySelectorAll('.abf-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
-      const isRecs = tab.dataset.tab === 'recs';
-      document.getElementById('abfRecsTab').classList.toggle('abf-panel-hidden', !isRecs);
-      document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', isRecs);
+      const target = tab.dataset.tab;
+      document.getElementById('abfRecsTab').classList.toggle('abf-panel-hidden', target !== 'recs');
+      document.getElementById('abfSavedTab').classList.toggle('abf-panel-hidden', target !== 'saved');
+      document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', target !== 'library');
     });
   });
 
