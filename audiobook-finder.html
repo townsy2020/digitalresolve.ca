@@ -98,6 +98,9 @@
           <div id="abfSourcePills" class="abf-pills"></div>
           <button type="button" id="abfBtnAutopilot" class="btn btn-secondary" title="Check series at 85%+ and auto-queue next unread book">Series Auto-Pilot</button>
           <button type="button" id="abfBtnSundayCrate" class="btn btn-secondary" title="Pick top 5 adult 1st-person series into Wishlist and notify via ntfy">Sunday Crate</button>
+          <button type="button" id="abfBtnSyncAbs" class="btn btn-secondary" title="Sync unread 1st-person books to Up Next (1st-Person) collection in Audiobookshelf">Sync ABS Collection</button>
+          <button type="button" id="abfBtnSmartQueues" class="btn btn-secondary" title="Sync Continue Series, Long-Drive 15h+, and Gritty Noir queues to Audiobookshelf">Smart Queues</button>
+          <button type="button" id="abfBtnIngest" class="btn btn-secondary" title="Check completed qBittorrent audiobooks and scan into Audiobookshelf">Ingest Downloads</button>
           <button type="button" id="abfBtnSettings" class="btn btn-secondary">Sources &amp; Sync</button>
         </div>
       </div>
@@ -151,6 +154,8 @@
       <div class="abf-tabs">
         <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="saved">Saved Wishlist (<span id="abfSavedCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="gaps">Series Gaps (<span id="abfGapsCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="radar">Release Radar (<span id="abfRadarCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="library">Your Merged Library (<span id="abfLibCount">0</span>)</button>
       </div>
     </section>
@@ -162,6 +167,22 @@
 
     <section id="abfSavedTab" class="abf-panel-hidden">
       <div id="abfSavedGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfGapsTab" class="abf-panel-hidden">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+        <button type="button" id="abfBtnScanGaps" class="btn btn-primary">Scan Missing Series Installments</button>
+        <span id="abfGapsStatus" class="abf-sub"></span>
+      </div>
+      <div id="abfGapsGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfRadarTab" class="abf-panel-hidden">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+        <button type="button" id="abfBtnLoadRadar" class="btn btn-primary">Check Upcoming Sequels</button>
+        <span id="abfRadarStatus" class="abf-sub"></span>
+      </div>
+      <div id="abfRadarGrid" class="abf-grid"></div>
     </section>
 
     <section id="abfLibTab" class="abf-panel-hidden">
