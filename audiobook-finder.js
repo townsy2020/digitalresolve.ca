@@ -471,54 +471,60 @@
     });
   });
 
-  document.getElementById('abfBtnAutopilot')?.addEventListener('click', async () => {
+  function showTopBanner(msg) {
+    const banner = document.getElementById('abfTopBanner');
+    if (banner) {
+      banner.style.display = 'block';
+      banner.textContent = msg;
+    }
     const status = document.getElementById('abfStatus');
-    status.textContent = 'Running Series Auto-Pilot (checking series at 85%+ progress)...';
+    if (status) status.textContent = msg;
+  }
+
+  async function runTopAction(btnId, runningLabel, doneLabel, url, method, formatMsg) {
+    const btn = document.getElementById(btnId);
+    const orig = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = runningLabel; }
+    showTopBanner(`${orig}: running...`);
     try {
-      const res = await apiFetch('/api/concierge/autopilot', { method: 'POST' });
+      const res = await apiFetch(url, { method });
       const data = await res.json();
+      showTopBanner(formatMsg(data));
+      if (btn) btn.textContent = doneLabel;
+    } catch (e) {
+      showTopBanner(`${orig} failed: ${e.message || 'Backend unreachable'}`);
+      if (btn) btn.textContent = orig;
+    } finally {
+      if (btn) setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 2500);
+    }
+  }
+
+  document.getElementById('abfBtnAutopilot')?.addEventListener('click', () =>
+    runTopAction('abfBtnAutopilot', 'Checking...', 'Checked ✓', '/api/concierge/autopilot', 'POST', (data) => {
       const qCount = (data.queued_now || []).length;
       const cCount = (data.ready_next_books || []).length;
-      status.textContent = qCount > 0
+      return qCount > 0
         ? `Series Auto-Pilot queued ${qCount} next book(s) into qBittorrent and sent ntfy alert.`
         : `Series Auto-Pilot checked your library (${cCount} upcoming series book(s) found, 0 newly queued).`;
-    } catch (e) {
-      status.textContent = 'Series Auto-Pilot failed.';
-    }
-  });
+    })
+  );
 
-  document.getElementById('abfBtnSundayCrate')?.addEventListener('click', async () => {
-    const status = document.getElementById('abfStatus');
-    status.textContent = 'Generating Sunday Crate (top 5 adult 1st-person series → Wishlist + ntfy)...';
-    try {
-      const res = await apiFetch('/api/concierge/sunday-crate', { method: 'POST' });
-      const data = await res.json();
+  document.getElementById('abfBtnSundayCrate')?.addEventListener('click', () =>
+    runTopAction('abfBtnSundayCrate', 'Building...', 'Saved ✓', '/api/concierge/sunday-crate', 'POST', (data) => {
       const picks = data.picks || [];
       if (picks.length) {
-        picks.forEach((p) => {
-          if (!state.saved.some((s) => s.fb_key === p.fb_key)) state.saved.push(p);
-        });
+        picks.forEach((p) => { if (!state.saved.some((s) => s.fb_key === p.fb_key)) state.saved.push(p); });
         renderSaved();
       }
-      status.textContent = `Sunday Crate saved ${picks.length} picks to Wishlist${data.ntfy_sent ? ' and sent ntfy digest!' : '.'}`;
-    } catch (e) {
-      status.textContent = 'Sunday Crate failed.';
-    }
-  });
+      return `Sunday Crate saved ${picks.length} picks to Wishlist${data.ntfy_sent ? ' and sent ntfy digest!' : '.'}`;
+    })
+  );
 
-  document.getElementById('abfBtnSyncAbs')?.addEventListener('click', async () => {
-    const status = document.getElementById('abfStatus');
-    status.textContent = 'Syncing unread 1st-person books to Audiobookshelf collection...';
-    try {
-      const res = await apiFetch('/api/concierge/sync-abs', { method: 'POST' });
-      const data = await res.json();
-      status.textContent = data.ok
-        ? `Synced ${data.books_synced} books to Audiobookshelf collection "${data.collection}".`
-        : (data.error || 'Audiobookshelf collection sync failed.');
-    } catch (e) {
-      status.textContent = 'Audiobookshelf collection sync failed.';
-    }
-  });
+  document.getElementById('abfBtnSyncAbs')?.addEventListener('click', () =>
+    runTopAction('abfBtnSyncAbs', 'Syncing...', 'Synced ✓', '/api/concierge/sync-abs', 'POST', (data) =>
+      data.ok ? `Synced ${data.books_synced} books to Audiobookshelf collection "${data.collection}".` : (data.error || 'Audiobookshelf collection sync failed.')
+    )
+  );
 
   document.getElementById('abfBtnScanGaps')?.addEventListener('click', async () => {
     const gStatus = document.getElementById('abfGapsStatus');
@@ -567,33 +573,17 @@
     }
   });
 
-  document.getElementById('abfBtnSmartQueues')?.addEventListener('click', async () => {
-    const status = document.getElementById('abfStatus');
-    status.textContent = 'Syncing Continue Series, Long-Drive 15h+, and Gritty Noir queues to Audiobookshelf...';
-    try {
-      const res = await apiFetch('/api/concierge/smart-queues', { method: 'POST' });
-      const data = await res.json();
-      status.textContent = data.ok
-        ? `Smart Queues synced: ${Object.entries(data.queues || {}).map(([k, v]) => `${k} (${v})`).join(' | ')}`
-        : (data.error || 'Smart Queues sync failed.');
-    } catch (e) {
-      status.textContent = 'Smart Queues sync failed.';
-    }
-  });
+  document.getElementById('abfBtnSmartQueues')?.addEventListener('click', () =>
+    runTopAction('abfBtnSmartQueues', 'Syncing...', 'Synced ✓', '/api/concierge/smart-queues', 'POST', (data) =>
+      data.ok ? `Smart Queues synced: ${Object.entries(data.queues || {}).map(([k, v]) => `${k} (${v})`).join(' | ')}` : (data.error || 'Smart Queues sync failed.')
+    )
+  );
 
-  document.getElementById('abfBtnIngest')?.addEventListener('click', async () => {
-    const status = document.getElementById('abfStatus');
-    status.textContent = 'Checking completed qBittorrent audiobooks & scanning Audiobookshelf...';
-    try {
-      const res = await apiFetch('/api/ingestion/process?dry_run=false', { method: 'POST' });
-      const data = await res.json();
-      status.textContent = data.ok
-        ? `Ingestion check: ${data.completed_count} completed torrent(s) in qBit; Audiobookshelf scan triggered.`
-        : (data.error || 'Ingestion check failed.');
-    } catch (e) {
-      status.textContent = 'Ingestion check failed.';
-    }
-  });
+  document.getElementById('abfBtnIngest')?.addEventListener('click', () =>
+    runTopAction('abfBtnIngest', 'Scanning...', 'Scanned ✓', '/api/ingestion/process?dry_run=false', 'POST', (data) =>
+      data.ok ? `Ingestion check: ${data.completed_count} completed torrent(s) in qBit; Audiobookshelf scan triggered.` : (data.error || 'Ingestion check failed.')
+    )
+  );
 
   document.getElementById('abfBtnLoadRadar')?.addEventListener('click', async () => {
     const rStatus = document.getElementById('abfRadarStatus');
@@ -642,19 +632,13 @@
     });
   });
 
-  document.getElementById('abfBtnAutoLoop')?.addEventListener('click', async () => {
-    const status = document.getElementById('abfStatus');
-    status.textContent = 'Running full Autonomous Media Loop (Auto-Pilot + Ingest + Smart Queues)...';
-    try {
-      const res = await apiFetch('/api/concierge/autoloop', { method: 'POST' });
-      const data = await res.json();
+  document.getElementById('abfBtnAutoLoop')?.addEventListener('click', () =>
+    runTopAction('abfBtnAutoLoop', 'Running...', 'Done ✓', '/api/concierge/autoloop', 'POST', (data) => {
       const q = (data.autopilot?.queued_now || []).length;
       const comp = data.ingestion?.completed_count || 0;
-      status.textContent = `Auto-Loop complete: queued ${q} next book(s), ${comp} completed in qBit, Smart Queues synced.`;
-    } catch (e) {
-      status.textContent = 'Auto-Loop failed.';
-    }
-  });
+      return `Auto-Loop complete: queued ${q} next book(s), ${comp} completed in qBit, Smart Queues synced.`;
+    })
+  );
 
   document.getElementById('abfBtnDiscover').addEventListener('click', loadRecommendations);
   document.getElementById('abfMood').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadRecommendations(); });
@@ -674,11 +658,19 @@
   });
 
   const modal = document.getElementById('abfModal');
-  document.getElementById('abfBtnSettings').addEventListener('click', () => {
-    document.getElementById('abfApiBase').value = getApiBase();
-    modal.showModal();
+  document.getElementById('abfBtnSettings')?.addEventListener('click', () => {
+    const apiInput = document.getElementById('abfApiBase');
+    if (apiInput) apiInput.value = getApiBase();
+    if (modal && typeof modal.showModal === 'function') {
+      if (!modal.open) modal.showModal();
+    } else if (modal) {
+      modal.setAttribute('open', '');
+    }
   });
-  document.getElementById('abfBtnCloseModal').addEventListener('click', () => modal.close());
+  document.getElementById('abfBtnCloseModal')?.addEventListener('click', () => {
+    if (modal && typeof modal.close === 'function') modal.close();
+    else if (modal) modal.removeAttribute('open');
+  });
 
   document.getElementById('abfBtnImportAudible').addEventListener('click', async () => {
     const fileInput = document.getElementById('abfAudibleFile');
