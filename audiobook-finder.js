@@ -144,7 +144,7 @@
 
     grid.querySelectorAll('.abf-like').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await fetch(`${getApiBase()}/api/feedback`, {
+        await apiFetch('/api/feedback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: btn.dataset.key, status: 'liked' }),
@@ -160,7 +160,7 @@
         box.style.display = 'block';
         box.textContent = 'Searching Prowlarr...';
         try {
-          const res = await fetch(`${getApiBase()}/api/prowlarr/search?query=${encodeURIComponent(btn.dataset.title)}`);
+          const res = await apiFetch(`/api/prowlarr/search?query=${encodeURIComponent(btn.dataset.title)}`);
           const data = await res.json();
           if (!data.ok) { box.textContent = data.error || 'Prowlarr search failed.'; return; }
           if (!data.results?.length) { box.textContent = 'No audiobook releases found in Prowlarr.'; return; }
@@ -175,7 +175,7 @@
 
     grid.querySelectorAll('.abf-dismiss').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await fetch(`${getApiBase()}/api/feedback`, {
+        await apiFetch('/api/feedback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: btn.dataset.key, status: 'dismissed' }),
@@ -274,7 +274,7 @@
     const msg = document.getElementById('abfScanMsg');
     msg.textContent = 'Scanning next 25 library books against Goodreads POV shelves...';
     try {
-      const res = await fetch(`${getApiBase()}/api/library/scan-pov?batch_size=25`, { method: 'POST' });
+      const res = await apiFetch('/api/library/scan-pov?batch_size=25', { method: 'POST' });
       const data = await res.json();
       msg.textContent = `Scanned ${data.scanned_now} books (${data.newly_confirmed} confirmed 1st-person). Total cached: ${data.total_cached}, remaining: ${data.remaining}.`;
       await loadLibrary();
@@ -296,34 +296,46 @@
     if (!fileInput.files.length) { msg.textContent = 'Select a CSV or JSON file first.'; return; }
     const fd = new FormData();
     fd.append('file', fileInput.files[0]);
-    const res = await fetch(`${getApiBase()}/api/audible/import`, { method: 'POST', body: fd });
-    const data = await res.json();
-    msg.textContent = res.ok ? `Imported ${data.imported} Audible books.` : (data.detail || 'Import failed.');
-    if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+    try {
+      const res = await apiFetch('/api/audible/import', { method: 'POST', body: fd });
+      const data = await res.json();
+      msg.textContent = res.ok ? `Imported ${data.imported} Audible books.` : (data.detail || 'Import failed.');
+      if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+    } catch (e) {
+      msg.textContent = `Import error: ${e.message}`;
+    }
   });
 
   document.getElementById('abfBtnSyncAudible').addEventListener('click', async () => {
     const msg = document.getElementById('abfAudibleMsg');
     msg.textContent = 'Syncing Audible account...';
-    const res = await fetch(`${getApiBase()}/api/audible/sync`, { method: 'POST' });
-    const data = await res.json();
-    msg.textContent = res.ok ? `Synced ${data.synced} Audible books.` : (data.detail || 'Sync failed.');
-    if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+    try {
+      const res = await apiFetch('/api/audible/sync', { method: 'POST' });
+      const data = await res.json();
+      msg.textContent = res.ok ? `Synced ${data.synced} Audible books.` : (data.detail || data.message || 'Sync failed.');
+      if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+    } catch (e) {
+      msg.textContent = `Sync error: ${e.message}`;
+    }
   });
 
   document.getElementById('abfBtnImportComm').addEventListener('click', async () => {
     const msg = document.getElementById('abfCommMsg');
-    const res = await fetch(`${getApiBase()}/api/community/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: document.getElementById('abfCommText').value,
-        platform: document.getElementById('abfCommPlatform').value,
-      }),
-    });
-    const data = await res.json();
-    msg.textContent = res.ok ? `Added ${data.added} mentions (${data.total} total).` : (data.detail || 'Failed.');
-    if (res.ok) { document.getElementById('abfCommText').value = ''; await loadRecommendations(); }
+    try {
+      const res = await apiFetch('/api/community/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: document.getElementById('abfCommText').value,
+          platform: document.getElementById('abfCommPlatform').value,
+        }),
+      });
+      const data = await res.json();
+      msg.textContent = res.ok ? `Added ${data.added} mentions (${data.total} total).` : (data.detail || 'Failed.');
+      if (res.ok) { document.getElementById('abfCommText').value = ''; await loadRecommendations(); }
+    } catch (e) {
+      msg.textContent = `Import error: ${e.message}`;
+    }
   });
 
   document.getElementById('abfBtnSaveApi').addEventListener('click', async () => {
