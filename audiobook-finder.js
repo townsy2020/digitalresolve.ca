@@ -1,0 +1,291 @@
+(function () {
+  const API_STORAGE_KEY = 'dr_abf_api_base';
+  const getApiBase = () => {
+    const saved = localStorage.getItem(API_STORAGE_KEY);
+    if (saved) return saved.replace(/\/+$/, '');
+    const host = window.location.hostname;
+    if (host === '127.0.0.1' || host === 'localhost' || window.location.protocol === 'file:') {
+      return 'http://127.0.0.1:8095';
+    }
+    return 'https://wake.digitalresolve.ca/api/audiobook-finder';
+  };
+
+  const state = { library: [], recommendations: [] };
+
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const povBadge = (pct) => (pct >= 72 ? 'pov-high' : pct >= 50 ? 'pov-med' : 'pov-low');
+  const fmtDur = (m) => (!m ? '' : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
+
+  function renderPills(status) {
+    const el = document.getElementById('abfSourcePills');
+    if (!el || !status) return;
+    const abs = status.audiobookshelf || {};
+    const aud = status.audible || {};
+    const loc = status.local || {};
+    el.innerHTML = `
+      <span class="abf-pill ${abs.count > 0 ? 'ok' : ''}">Audiobookshelf: ${abs.count || 0}</span>
+      <span class="abf-pill ${aud.count > 0 ? 'ok' : ''}">Audible: ${aud.count || 0}</span>
+      <span class="abf-pill ${loc.count > 0 ? 'ok' : ''}">Local: ${loc.count || 0}</span>
+    `;
+  }
+
+  function renderTaste(profile) {
+    if (!profile) return;
+    document.getElementById('abfStats').innerHTML =
+      `Books: <strong style="color:#f8fafc;">${profile.total_books}</strong> &bull; ` +
+      `Finished: <strong style="color:#f8fafc;">${profile.finished_books}</strong> &bull; ` +
+      `1st-Person in Library: <strong style="color:#f8fafc;">${profile.first_person_ratio_pct}%</strong> &bull; ` +
+      `Avg Length: <strong style="color:#f8fafc;">${fmtDur(profile.avg_duration_min)}</strong>`;
+
+    const bind = (id, items) => {
+      const box = document.getElementById(id);
+      if (!items || !items.length) {
+        box.innerHTML = '<span class="abf-meta">No data yet</span>';
+        return;
+      }
+      box.innerHTML = items
+        .slice(0, 8)
+        .map((i) => `<button type="button" class="abf-chip" data-q="${esc(i.name)}">${esc(i.name)}</button>`)
+        .join('');
+      box.querySelectorAll('.abf-chip').forEach((b) => {
+        b.addEventListener('click', () => {
+          document.getElementById('abfMood').value = b.dataset.q;
+          loadRecommendations();
+        });
+      });
+    };
+
+    bind('abfGenres', profile.top_genres);
+    bind('abfNarrators', profile.top_narrators);
+    bind('abfAuthors', profile.top_authors);
+  }
+
+  function renderRecs(recs) {
+    document.getElementById('abfRecCount').textContent = recs.length;
+    const grid = document.getElementById('abfRecGrid');
+    if (!recs.length) {
+      grid.innerHTML = '<div class="abf-meta">No matches found. Try unchecking Strict 1st-Person POV or changing your search mood.</div>';
+      return;
+    }
+
+    grid.innerHTML = recs
+      .map((b) => {
+        const pov = b.pov || { percent: 0, label: 'Unknown' };
+        const authors = (b.authors || []).join(', ') || 'Unknown Author';
+        const narrs = (b.narrators || []).join(', ');
+        const meta = [
+          authors,
+          narrs ? `Narrated by ${narrs}` : '',
+          fmtDur(b.duration_min),
+          b.rating ? `Audible ${b.rating}★` : '',
+          b.goodreads_rating ? `Goodreads ${b.goodreads_rating}★` : '',
+        ]
+          .filter(Boolean)
+          .join(' • ');
+        return `
+          <article class="abf-book">
+            <div class="abf-book-top">
+              ${b.cover_url ? `<img class="abf-cover" src="${esc(b.cover_url)}" alt="" loading="lazy" />` : '<div class="abf-cover"></div>'}
+              <div>
+                <h3>${esc(b.title)}</h3>
+                <div class="abf-meta">${esc(meta)}</div>
+              </div>
+            </div>
+            <div class="abf-badges">
+              <span class="abf-badge match">${b.match_score}% Match</span>
+              <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person (${esc(pov.label)})</span>
+              ${b.series_badge ? `<span class="abf-badge pov-low">${esc(b.series_badge)}</span>` : ''}
+            </div>
+            ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
+            <div class="abf-summary">${esc(b.summary || 'No description available.')}</div>
+            <ul class="abf-reasons">${(b.match_reasons || []).slice(0, 3).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+            <div class="abf-actions">
+              ${b.audible_url ? `<a class="btn btn-secondary" href="${esc(b.audible_url)}" target="_blank" rel="noopener">Audible</a>` : ''}
+              ${b.goodreads_url ? `<a class="btn btn-secondary" href="${esc(b.goodreads_url)}" target="_blank" rel="noopener">Goodreads</a>` : ''}
+              ${b.reddit_url ? `<a class="btn btn-secondary" href="${esc(b.reddit_url)}" target="_blank" rel="noopener">Reddit</a>` : ''}
+              ${b.facebook_url ? `<a class="btn btn-secondary" href="${esc(b.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ''}
+              <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
+              <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
+              <button type="button" class="btn btn-secondary abf-dismiss" data-key="${esc(b.fb_key)}">Dismiss</button>
+            </div>
+            <div class="abf-prowlarr-results abf-meta" style="display:none;padding-top:6px;"></div>
+          </article>
+        `;
+      })
+      .join('');
+
+    grid.querySelectorAll('.abf-like').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await fetch(`${getApiBase()}/api/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: btn.dataset.key, status: 'liked' }),
+        });
+        btn.textContent = 'Liked ★';
+      });
+    });
+
+    grid.querySelectorAll('.abf-prowlarr').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const box = btn.closest('.abf-book')?.querySelector('.abf-prowlarr-results');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Searching Prowlarr...';
+        try {
+          const res = await fetch(`${getApiBase()}/api/prowlarr/search?query=${encodeURIComponent(btn.dataset.title)}`);
+          const data = await res.json();
+          if (!data.ok) { box.textContent = data.error || 'Prowlarr search failed.'; return; }
+          if (!data.results?.length) { box.textContent = 'No audiobook releases found in Prowlarr.'; return; }
+          box.innerHTML = data.results.slice(0, 4).map((r) =>
+            `<div style="margin-top:4px;">• ${esc(r.title)} (${r.size_mb} MB, ${r.seeders} seeders, ${esc(r.indexer)}) ${r.download_url ? `<a href="${esc(r.download_url)}" target="_blank" rel="noopener" style="color:#38bdf8;">Get</a>` : ''}</div>`
+          ).join('');
+        } catch (e) {
+          box.textContent = 'Could not reach Prowlarr via backend.';
+        }
+      });
+    });
+
+    grid.querySelectorAll('.abf-dismiss').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await fetch(`${getApiBase()}/api/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: btn.dataset.key, status: 'dismissed' }),
+        });
+        btn.closest('.abf-book')?.remove();
+      });
+    });
+  }
+
+  function renderLibrary(books, filter = '') {
+    const q = filter.trim().toLowerCase();
+    const list = q
+      ? books.filter((b) => `${b.title} ${(b.authors || []).join(' ')} ${(b.narrators || []).join(' ')} ${(b.pov || {}).label || ''}`.toLowerCase().includes(q))
+      : books;
+    document.getElementById('abfLibCount').textContent = books.length;
+    document.getElementById('abfLibGrid').innerHTML = list
+      .slice(0, 150)
+      .map((b) => {
+        const pov = b.pov || { percent: 0 };
+        return `
+          <div class="abf-book">
+            <h3>${esc(b.title)}</h3>
+            <div class="abf-meta">${esc((b.authors || []).join(', '))}${b.narrators?.length ? ` • ${esc(b.narrators.join(', '))}` : ''}</div>
+            <div class="abf-badges">
+              <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person</span>
+              <span class="abf-badge pov-low">${esc((b.sources || [b.source]).join(', '))}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  async function loadLibrary() {
+    try {
+      const res = await fetch(`${getApiBase()}/api/library`);
+      const data = await res.json();
+      state.library = data.books || [];
+      renderPills(data.status);
+      renderTaste(data.profile);
+      renderLibrary(state.library, document.getElementById('abfLibFilter').value);
+    } catch (err) {
+      document.getElementById('abfStatus').textContent =
+        `Audiobook Finder backend unreachable at ${getApiBase()}. Ensure AudiobookFinder-Service is running on your PC.`;
+    }
+  }
+
+  async function loadRecommendations() {
+    const mood = document.getElementById('abfMood').value;
+    const strict = document.getElementById('abfStrictPov').checked;
+    const seriesFilter = document.getElementById('abfSeriesFilter')?.checked ? 'entry_or_next' : 'all';
+    const status = document.getElementById('abfStatus');
+    status.textContent = 'Cross-referencing Audible, Goodreads & community mentions...';
+    try {
+      const params = new URLSearchParams({ mood, strict_pov: strict, series_filter: seriesFilter, limit: '24' });
+      const res = await fetch(`${getApiBase()}/api/recommendations?${params.toString()}`);
+      const data = await res.json();
+      state.recommendations = data.recommendations || [];
+      renderPills(data.source_status);
+      renderTaste(data.profile);
+      status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles using: ${(data.queries_used || []).join(' | ')}`;
+      renderRecs(state.recommendations);
+    } catch (err) {
+      status.textContent = `Could not reach backend at ${getApiBase()}.`;
+    }
+  }
+
+  document.querySelectorAll('.abf-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.abf-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const isRecs = tab.dataset.tab === 'recs';
+      document.getElementById('abfRecsTab').classList.toggle('abf-panel-hidden', !isRecs);
+      document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', isRecs);
+    });
+  });
+
+  document.getElementById('abfBtnDiscover').addEventListener('click', loadRecommendations);
+  document.getElementById('abfMood').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadRecommendations(); });
+  document.getElementById('abfLibFilter').addEventListener('input', (e) => renderLibrary(state.library, e.target.value));
+
+  const modal = document.getElementById('abfModal');
+  document.getElementById('abfBtnSettings').addEventListener('click', () => {
+    document.getElementById('abfApiBase').value = getApiBase();
+    modal.showModal();
+  });
+  document.getElementById('abfBtnCloseModal').addEventListener('click', () => modal.close());
+
+  document.getElementById('abfBtnImportAudible').addEventListener('click', async () => {
+    const fileInput = document.getElementById('abfAudibleFile');
+    const msg = document.getElementById('abfAudibleMsg');
+    if (!fileInput.files.length) { msg.textContent = 'Select a CSV or JSON file first.'; return; }
+    const fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    const res = await fetch(`${getApiBase()}/api/audible/import`, { method: 'POST', body: fd });
+    const data = await res.json();
+    msg.textContent = res.ok ? `Imported ${data.imported} Audible books.` : (data.detail || 'Import failed.');
+    if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+  });
+
+  document.getElementById('abfBtnSyncAudible').addEventListener('click', async () => {
+    const msg = document.getElementById('abfAudibleMsg');
+    msg.textContent = 'Syncing Audible account...';
+    const res = await fetch(`${getApiBase()}/api/audible/sync`, { method: 'POST' });
+    const data = await res.json();
+    msg.textContent = res.ok ? `Synced ${data.synced} Audible books.` : (data.detail || 'Sync failed.');
+    if (res.ok) { await loadLibrary(); await loadRecommendations(); }
+  });
+
+  document.getElementById('abfBtnImportComm').addEventListener('click', async () => {
+    const msg = document.getElementById('abfCommMsg');
+    const res = await fetch(`${getApiBase()}/api/community/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: document.getElementById('abfCommText').value,
+        platform: document.getElementById('abfCommPlatform').value,
+      }),
+    });
+    const data = await res.json();
+    msg.textContent = res.ok ? `Added ${data.added} mentions (${data.total} total).` : (data.detail || 'Failed.');
+    if (res.ok) { document.getElementById('abfCommText').value = ''; await loadRecommendations(); }
+  });
+
+  document.getElementById('abfBtnSaveApi').addEventListener('click', async () => {
+    const val = document.getElementById('abfApiBase').value.trim();
+    if (val) localStorage.setItem(API_STORAGE_KEY, val);
+    modal.close();
+    await loadLibrary();
+    await loadRecommendations();
+  });
+
+  loadLibrary();
+  loadRecommendations();
+})();

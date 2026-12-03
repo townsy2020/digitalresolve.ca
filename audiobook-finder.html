@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>First-Person Audiobook Finder - Digital Resolve</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <meta name="description" content="Digital Resolve Homelab - First-Person Audiobook Finder cross-referencing Audiobookshelf, Audible, Goodreads, Reddit & Facebook">
+  <link rel="stylesheet" href="styles.css?v=2.9.63">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="canonical" href="https://digitalresolve.ca/audiobook-finder.html" />
+  <script>
+    (function() {
+      try {
+        var stored = localStorage.getItem('dr_layout_mode');
+        var isMobile = stored === 'mobile' ? true : (stored === 'desktop' ? false : (window.innerWidth <= 768));
+        var doc = document.documentElement;
+        doc.setAttribute('data-layout-mode', isMobile ? 'mobile' : 'desktop');
+        doc.classList.add(isMobile ? 'mobile-layout' : 'desktop-layout');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    .abf-wrap { max-width: 1280px; margin: 96px auto 60px; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
+    .abf-card { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 14px; padding: 18px 20px; backdrop-filter: blur(10px); }
+    .abf-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .abf-head h1 { margin: 0; font-size: 1.35rem; color: #f8fafc; }
+    .abf-sub { margin: 4px 0 0; font-size: 0.85rem; color: #94a3b8; }
+    .abf-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .abf-pill { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); color: #94a3b8; }
+    .abf-pill.ok { color: #34d399; border-color: rgba(52, 211, 153, 0.35); }
+    .abf-taste-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 12px; }
+    .abf-label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 6px; }
+    .abf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .abf-chip { font-size: 0.78rem; padding: 4px 10px; border-radius: 7px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.22); color: #e2e8f0; cursor: pointer; }
+    .abf-chip:hover { border-color: #f59e0b; color: #fbbf24; }
+    .abf-search-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .abf-input { flex: 1; min-width: 220px; background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(148, 163, 184, 0.25); color: #f8fafc; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; }
+    .abf-tabs { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+    .abf-tab { background: transparent; border: 1px solid transparent; color: #94a3b8; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+    .abf-tab.active { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: #fbbf24; }
+    .abf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .abf-book { background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .abf-book-top { display: flex; gap: 12px; }
+    .abf-cover { width: 74px; height: 74px; border-radius: 8px; object-fit: cover; background: rgba(30, 41, 59, 0.9); flex-shrink: 0; }
+    .abf-book h3 { margin: 0 0 4px; font-size: 0.98rem; color: #f8fafc; }
+    .abf-meta { font-size: 0.78rem; color: #94a3b8; }
+    .abf-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .abf-badge { font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; font-weight: 600; }
+    .abf-badge.match { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+    .abf-badge.pov-high { background: rgba(52, 211, 153, 0.16); color: #34d399; }
+    .abf-badge.pov-med { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .abf-badge.pov-low { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
+    .abf-summary { font-size: 0.8rem; color: #94a3b8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .abf-reasons { margin: 0; padding-left: 16px; font-size: 0.78rem; color: #cbd5e1; }
+    .abf-actions { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.12); display: flex; gap: 6px; flex-wrap: wrap; }
+    .abf-actions .btn { padding: 5px 10px; font-size: 0.75rem; }
+    .abf-panel-hidden { display: none; }
+    dialog.abf-modal { background: transparent; border: none; padding: 0; max-width: 620px; width: 92vw; color: #f8fafc; }
+    dialog.abf-modal::backdrop { background: rgba(2, 6, 23, 0.78); }
+  </style>
+</head>
+<body id="top">
+  <a href="#main-content" class="skip-to-content">Skip to main content</a>
+  <header class="header" id="site-header">
+    <div class="container nav-container">
+      <a href="index.html#deck" class="logo" title="DigitalResolve Homelab Deck">
+        <span class="logo-text-group"><span class="logo-accent">Digital</span>Resolve</span>
+      </a>
+      <nav class="nav-links">
+        <div class="nav-pages-group">
+          <a href="index.html" class="btn-nav">DECK</a>
+          <a href="services.html" class="btn-nav">SERVICES</a>
+          <a href="fleet.html" class="btn-nav">NODES</a>
+          <a href="storage.html" class="btn-nav">STORAGE</a>
+          <a href="uptime.html" class="btn-nav">UPTIME</a>
+          <a href="media.html" class="btn-nav active">MEDIA</a>
+          <a href="penny.html" class="btn-nav">PENNY</a>
+          <a href="ops.html" class="btn-nav">OPS &amp; AI</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="abf-wrap">
+    <section class="abf-card">
+      <div class="abf-head">
+        <div>
+          <h1>First-Person Audiobook Finder</h1>
+          <p class="abf-sub">Cross-references Audiobookshelf, Audible, Goodreads, Reddit &amp; Facebook for 1st-person POV audiobooks</p>
+        </div>
+        <div class="abf-pills">
+          <div id="abfSourcePills" class="abf-pills"></div>
+          <button type="button" id="abfBtnSettings" class="btn btn-secondary">Sources &amp; Sync</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="abf-card">
+      <div class="abf-head">
+        <strong style="font-size:0.95rem;color:#f8fafc;">Your Listening Taste Profile</strong>
+        <div id="abfStats" class="abf-sub"></div>
+      </div>
+      <div class="abf-taste-grid">
+        <div>
+          <span class="abf-label">Top Genres</span>
+          <div id="abfGenres" class="abf-chips"></div>
+        </div>
+        <div>
+          <span class="abf-label">Favorite Narrators</span>
+          <div id="abfNarrators" class="abf-chips"></div>
+        </div>
+        <div>
+          <span class="abf-label">Top Authors</span>
+          <div id="abfAuthors" class="abf-chips"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="abf-card">
+      <div class="abf-search-row">
+        <input id="abfMood" class="abf-input" type="text" placeholder="Optional mood, theme, or narrator (e.g. 'sci-fi survival', 'Ray Porter', 'noir')..." />
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;">
+          <input id="abfStrictPov" type="checkbox" checked />
+          <span>Strict 1st-Person POV Only</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;">
+          <input id="abfSeriesFilter" type="checkbox" checked />
+          <span>Book #1 or Next Unread</span>
+        </label>
+        <button type="button" id="abfBtnDiscover" class="btn btn-primary">Find Audiobooks</button>
+      </div>
+      <div class="abf-tabs">
+        <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="library">Your Merged Library (<span id="abfLibCount">0</span>)</button>
+      </div>
+    </section>
+
+    <section id="abfRecsTab">
+      <div id="abfStatus" class="abf-sub" style="margin-bottom:10px;"></div>
+      <div id="abfRecGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfLibTab" class="abf-panel-hidden">
+      <div style="margin-bottom:12px;">
+        <input id="abfLibFilter" class="abf-input" type="text" placeholder="Filter library by title, author, narrator, or POV..." style="width:100%;" />
+      </div>
+      <div id="abfLibGrid" class="abf-grid"></div>
+    </section>
+  </main>
+
+  <dialog id="abfModal" class="abf-modal">
+    <div class="abf-card" style="background:#0f172a;">
+      <div class="abf-head" style="margin-bottom:12px;">
+        <strong style="font-size:1.05rem;">Sources, Audible Sync &amp; Community Threads</strong>
+        <button type="button" id="abfBtnCloseModal" class="btn btn-secondary">Close</button>
+      </div>
+
+      <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:12px;margin-top:10px;">
+        <strong style="font-size:0.9rem;">Audible Library Import / Sync</strong>
+        <p class="abf-sub" style="margin-bottom:8px;">Upload an Audible CSV/JSON export or click Live Sync if authenticated.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="abfAudibleFile" type="file" accept=".csv,.json" style="color:#cbd5e1;" />
+          <button type="button" id="abfBtnImportAudible" class="btn btn-secondary">Import File</button>
+          <button type="button" id="abfBtnSyncAudible" class="btn btn-primary">Live Sync Audible</button>
+        </div>
+        <div id="abfAudibleMsg" class="abf-sub" style="color:#34d399;margin-top:6px;"></div>
+      </div>
+
+      <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:12px;margin-top:14px;">
+        <strong style="font-size:0.9rem;">Facebook &amp; Reddit Thread Cross-Reference</strong>
+        <p class="abf-sub" style="margin-bottom:8px;">Paste book recommendations from a Facebook group or Reddit thread (one per line) to cross-reference on Audible &amp; Goodreads.</p>
+        <select id="abfCommPlatform" class="abf-input" style="width:100%;margin-bottom:8px;">
+          <option value="facebook">Facebook Group / Post</option>
+          <option value="reddit">Reddit Thread</option>
+        </select>
+        <textarea id="abfCommText" class="abf-input" rows="3" style="width:100%;margin-bottom:8px;" placeholder="Project Hail Mary by Andy Weir - great first person&#10;Bobiverse"></textarea>
+        <button type="button" id="abfBtnImportComm" class="btn btn-secondary">Add Community Mentions</button>
+        <div id="abfCommMsg" class="abf-sub" style="color:#34d399;margin-top:6px;"></div>
+      </div>
+
+      <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:12px;margin-top:14px;">
+        <strong style="font-size:0.9rem;">Backend API URL</strong>
+        <p class="abf-sub" style="margin-bottom:6px;">Local Audiobook Finder service endpoint (default: http://127.0.0.1:8095)</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="abfApiBase" class="abf-input" type="url" placeholder="http://127.0.0.1:8095" />
+          <button type="button" id="abfBtnSaveApi" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js?v=2.9.63"></script>
+  <script src="audiobook-finder.js?v=2.9.63"></script>
+</body>
+</html>
