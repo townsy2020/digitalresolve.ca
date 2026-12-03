@@ -136,6 +136,7 @@
               ${b.facebook_url ? `<a class="btn btn-secondary" href="${esc(b.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ''}
               <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
               <button type="button" class="btn btn-primary abf-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
+              <button type="button" class="btn btn-secondary abf-audio-pov" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Verify Audio POV</button>
               <button type="button" class="btn btn-secondary abf-more" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.narrators || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim())}">More Like This</button>
               <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' ? 'Saved ✓' : 'Save'}</button>
               <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
@@ -146,6 +147,41 @@
         `;
       })
       .join('');
+
+    grid.querySelectorAll('.abf-audio-pov').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const box = btn.closest('.abf-book')?.querySelector('.abf-prowlarr-results');
+        btn.disabled = true;
+        btn.textContent = 'Listening...';
+        try {
+          const res = await apiFetch('/api/audio-pov/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: btn.dataset.title,
+              author: btn.dataset.author || '',
+              asin: btn.dataset.asin || '',
+              sample_url: btn.dataset.sample || '',
+            }),
+          });
+          const data = await res.json();
+          if (data.ok) {
+            btn.textContent = data.confirmed_first_person ? 'Audio: 1st-Person ✓' : 'Audio: 3rd/Other';
+            if (box) {
+              box.style.display = 'block';
+              box.innerHTML = `<div><strong>Whisper Transcript:</strong> "${esc(data.transcript_snippet)}"</div>`;
+            }
+          } else {
+            btn.textContent = 'No Sample';
+            if (box) { box.style.display = 'block'; box.textContent = data.error || 'No audio sample available.'; }
+            btn.disabled = false;
+          }
+        } catch (e) {
+          btn.textContent = 'Verify Audio POV';
+          btn.disabled = false;
+        }
+      });
+    });
 
     grid.querySelectorAll('.abf-abb').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -393,6 +429,41 @@
       document.getElementById('abfSavedTab').classList.toggle('abf-panel-hidden', target !== 'saved');
       document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', target !== 'library');
     });
+  });
+
+  document.getElementById('abfBtnAutopilot')?.addEventListener('click', async () => {
+    const status = document.getElementById('abfStatus');
+    status.textContent = 'Running Series Auto-Pilot (checking series at 85%+ progress)...';
+    try {
+      const res = await apiFetch('/api/concierge/autopilot', { method: 'POST' });
+      const data = await res.json();
+      const qCount = (data.queued_now || []).length;
+      const cCount = (data.ready_next_books || []).length;
+      status.textContent = qCount > 0
+        ? `Series Auto-Pilot queued ${qCount} next book(s) into qBittorrent and sent ntfy alert.`
+        : `Series Auto-Pilot checked your library (${cCount} upcoming series book(s) found, 0 newly queued).`;
+    } catch (e) {
+      status.textContent = 'Series Auto-Pilot failed.';
+    }
+  });
+
+  document.getElementById('abfBtnSundayCrate')?.addEventListener('click', async () => {
+    const status = document.getElementById('abfStatus');
+    status.textContent = 'Generating Sunday Crate (top 5 adult 1st-person series → Wishlist + ntfy)...';
+    try {
+      const res = await apiFetch('/api/concierge/sunday-crate', { method: 'POST' });
+      const data = await res.json();
+      const picks = data.picks || [];
+      if (picks.length) {
+        picks.forEach((p) => {
+          if (!state.saved.some((s) => s.fb_key === p.fb_key)) state.saved.push(p);
+        });
+        renderSaved();
+      }
+      status.textContent = `Sunday Crate saved ${picks.length} picks to Wishlist${data.ntfy_sent ? ' and sent ntfy digest!' : '.'}`;
+    } catch (e) {
+      status.textContent = 'Sunday Crate failed.';
+    }
   });
 
   document.getElementById('abfBtnDiscover').addEventListener('click', loadRecommendations);
