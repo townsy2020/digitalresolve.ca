@@ -112,6 +112,8 @@
         ]
           .filter(Boolean)
           .join(' • ');
+        const sameTab = document.getElementById('abfSameTabLinks')?.checked;
+        const linkTarget = sameTab ? '' : 'target="_blank" rel="noopener noreferrer"';
         return `
           <article class="abf-book">
             <div class="abf-book-top">
@@ -130,10 +132,10 @@
             <div class="abf-summary">${esc(b.summary || 'No description available.')}</div>
             <ul class="abf-reasons">${(b.match_reasons || []).slice(0, 3).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
             <div class="abf-actions">
-              ${b.audible_url ? `<a class="btn btn-secondary" href="${esc(b.audible_url)}" target="_blank" rel="noopener">Audible</a>` : ''}
-              ${b.goodreads_url ? `<a class="btn btn-secondary" href="${esc(b.goodreads_url)}" target="_blank" rel="noopener">Goodreads</a>` : ''}
-              ${b.reddit_url ? `<a class="btn btn-secondary" href="${esc(b.reddit_url)}" target="_blank" rel="noopener">Reddit</a>` : ''}
-              ${b.facebook_url ? `<a class="btn btn-secondary" href="${esc(b.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ''}
+              ${b.audible_url ? `<a class="btn btn-secondary abf-ext-link" href="${esc(b.audible_url)}" ${linkTarget}>Audible</a>` : ''}
+              ${b.goodreads_url ? `<a class="btn btn-secondary abf-ext-link" href="${esc(b.goodreads_url)}" ${linkTarget}>Goodreads</a>` : ''}
+              ${b.reddit_url ? `<a class="btn btn-secondary abf-ext-link" href="${esc(b.reddit_url)}" ${linkTarget}>Reddit</a>` : ''}
+              ${b.facebook_url ? `<a class="btn btn-secondary abf-ext-link" href="${esc(b.facebook_url)}" ${linkTarget}>Facebook</a>` : ''}
               <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
               <button type="button" class="btn btn-primary abf-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
               <button type="button" class="btn btn-secondary abf-audio-pov" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Verify Audio POV</button>
@@ -624,6 +626,33 @@
       `).join('');
     } catch (e) {
       rStatus.textContent = 'Release Radar check failed.';
+    }
+  });
+
+  document.getElementById('abfSameTabLinks')?.addEventListener('change', () => {
+    const sameTab = document.getElementById('abfSameTabLinks').checked;
+    document.querySelectorAll('.abf-ext-link').forEach((a) => {
+      if (sameTab) {
+        a.removeAttribute('target');
+        a.removeAttribute('rel');
+      } else {
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+  });
+
+  document.getElementById('abfBtnAutoLoop')?.addEventListener('click', async () => {
+    const status = document.getElementById('abfStatus');
+    status.textContent = 'Running full Autonomous Media Loop (Auto-Pilot + Ingest + Smart Queues)...';
+    try {
+      const res = await apiFetch('/api/concierge/autoloop', { method: 'POST' });
+      const data = await res.json();
+      const q = (data.autopilot?.queued_now || []).length;
+      const comp = data.ingestion?.completed_count || 0;
+      status.textContent = `Auto-Loop complete: queued ${q} next book(s), ${comp} completed in qBit, Smart Queues synced.`;
+    } catch (e) {
+      status.textContent = 'Auto-Loop failed.';
     }
   });
 

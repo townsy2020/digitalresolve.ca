@@ -101,6 +101,7 @@
           <button type="button" id="abfBtnSyncAbs" class="btn btn-secondary" title="Sync unread 1st-person books to Up Next (1st-Person) collection in Audiobookshelf">Sync ABS Collection</button>
           <button type="button" id="abfBtnSmartQueues" class="btn btn-secondary" title="Sync Continue Series, Long-Drive 15h+, and Gritty Noir queues to Audiobookshelf">Smart Queues</button>
           <button type="button" id="abfBtnIngest" class="btn btn-secondary" title="Check completed qBittorrent audiobooks and scan into Audiobookshelf">Ingest Downloads</button>
+          <button type="button" id="abfBtnAutoLoop" class="btn btn-secondary" title="Run full autonomous loop: Auto-Pilot + Ingest + Smart Queues">Run Auto-Loop</button>
           <button type="button" id="abfBtnSettings" class="btn btn-secondary">Sources &amp; Sync</button>
         </div>
       </div>
@@ -150,6 +151,7 @@
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="full_cast" /> Full Cast / Dramatized</label>
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="harem" /> Harem</label>
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="novella" /> Short (&lt;4h / Novella)</label>
+        <label class="abf-chip" title="Open Audible/Goodreads/Reddit/Facebook links in the same tab to avoid popup blockers"><input type="checkbox" id="abfSameTabLinks" /> Open Links in Same Tab</label>
       </div>
       <div class="abf-tabs">
         <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
