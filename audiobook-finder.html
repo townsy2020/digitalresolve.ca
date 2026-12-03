@@ -126,7 +126,7 @@
       <div class="abf-search-row">
         <input id="abfMood" class="abf-input" type="text" placeholder="Optional mood, theme, or narrator (e.g. 'sci-fi survival', 'Ray Porter', 'noir')..." />
         <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;">
-          <input id="abfStrictPov" type="checkbox" checked />
+          <input id="abfStrictPov" type="checkbox" />
           <span>Strict 1st-Person POV Only</span>
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;">
@@ -138,6 +138,13 @@
           <span>Series Only (Book #1 / Next)</span>
         </label>
         <button type="button" id="abfBtnDiscover" class="btn btn-primary">Find Audiobooks</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:0.78rem;color:#94a3b8;">
+        <span>Exclude:</span>
+        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="abridged" checked /> Abridged</label>
+        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="full_cast" /> Full Cast / Dramatized</label>
+        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="harem" /> Harem</label>
+        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="novella" /> Short (&lt;4h / Novella)</label>
       </div>
       <div class="abf-tabs">
         <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
@@ -151,9 +158,11 @@
     </section>
 
     <section id="abfLibTab" class="abf-panel-hidden">
-      <div style="margin-bottom:12px;">
-        <input id="abfLibFilter" class="abf-input" type="text" placeholder="Filter library by title, author, narrator, or POV..." style="width:100%;" />
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+        <input id="abfLibFilter" class="abf-input" type="text" placeholder="Filter library by title, author, narrator, or POV..." style="flex:1;" />
+        <button type="button" id="abfBtnScanPov" class="btn btn-secondary">Scan Library POV (Batch 25)</button>
       </div>
+      <div id="abfScanMsg" class="abf-sub" style="margin-bottom:10px;color:#34d399;"></div>
       <div id="abfLibGrid" class="abf-grid"></div>
     </section>
   </main>

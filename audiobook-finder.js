@@ -1,6 +1,8 @@
 (function () {
   const API_STORAGE_KEY = 'dr_abf_api_base';
+  let resolvedApiBase = null;
   const getApiBase = () => {
+    if (resolvedApiBase) return resolvedApiBase;
     const saved = localStorage.getItem(API_STORAGE_KEY);
     if (saved) return saved.replace(/\/+$/, '');
     const host = window.location.hostname;
@@ -9,6 +11,25 @@
     }
     return 'https://wake.digitalresolve.ca/api/audiobook-finder';
   };
+
+  async function apiFetch(path, opts) {
+    const primary = getApiBase();
+    try {
+      const res = await fetch(`${primary}${path}`, opts);
+      if (res.ok) return res;
+      if (primary !== 'http://127.0.0.1:8095') {
+        const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
+        if (localRes.ok) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+      }
+      return res;
+    } catch (e) {
+      if (primary !== 'http://127.0.0.1:8095') {
+        const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
+        if (localRes.ok) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+      }
+      throw e;
+    }
+  }
 
   const state = { library: [], recommendations: [] };
 
@@ -40,6 +61,7 @@
     document.getElementById('abfStats').innerHTML =
       `Books: <strong style="color:#f8fafc;">${profile.total_books}</strong> &bull; ` +
       `Finished: <strong style="color:#f8fafc;">${profile.finished_books}</strong> &bull; ` +
+      `DNF Penalized: <strong style="color:#f8fafc;">${profile.dnf_books || 0}</strong> &bull; ` +
       `1st-Person in Library: <strong style="color:#f8fafc;">${profile.first_person_ratio_pct}%</strong> &bull; ` +
       `Avg Length: <strong style="color:#f8fafc;">${fmtDur(profile.avg_duration_min)}</strong>`;
 
@@ -189,7 +211,8 @@
 
   async function loadLibrary() {
     try {
-      const res = await fetch(`${getApiBase()}/api/library`);
+      const res = await apiFetch('/api/library');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.library = data.books || [];
       renderPills(data.status);
@@ -207,6 +230,7 @@
     const adultOnly = document.getElementById('abfAdultOnly')?.checked ?? true;
     const seriesOnly = document.getElementById('abfSeriesOnly')?.checked ?? true;
     const seriesFilter = seriesOnly ? 'entry_or_next' : 'all';
+    const excludeTropes = Array.from(document.querySelectorAll('.abf-excl:checked')).map((el) => el.value).join(',');
     const status = document.getElementById('abfStatus');
     status.textContent = 'Cross-referencing Audible, Goodreads & community mentions...';
     try {
@@ -216,9 +240,11 @@
         adult_only: adultOnly,
         series_only: seriesOnly,
         series_filter: seriesFilter,
+        exclude_tropes: excludeTropes,
         limit: '24',
       });
-      const res = await fetch(`${getApiBase()}/api/recommendations?${params.toString()}`);
+      const res = await apiFetch(`/api/recommendations?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.recommendations = data.recommendations || [];
       renderPills(data.source_status);
@@ -243,6 +269,19 @@
   document.getElementById('abfBtnDiscover').addEventListener('click', loadRecommendations);
   document.getElementById('abfMood').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadRecommendations(); });
   document.getElementById('abfLibFilter').addEventListener('input', (e) => renderLibrary(state.library, e.target.value));
+
+  document.getElementById('abfBtnScanPov')?.addEventListener('click', async () => {
+    const msg = document.getElementById('abfScanMsg');
+    msg.textContent = 'Scanning next 25 library books against Goodreads POV shelves...';
+    try {
+      const res = await fetch(`${getApiBase()}/api/library/scan-pov?batch_size=25`, { method: 'POST' });
+      const data = await res.json();
+      msg.textContent = `Scanned ${data.scanned_now} books (${data.newly_confirmed} confirmed 1st-person). Total cached: ${data.total_cached}, remaining: ${data.remaining}.`;
+      await loadLibrary();
+    } catch (e) {
+      msg.textContent = 'Library POV scan failed.';
+    }
+  });
 
   const modal = document.getElementById('abfModal');
   document.getElementById('abfBtnSettings').addEventListener('click', () => {
