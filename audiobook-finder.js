@@ -127,8 +127,10 @@
               <span class="abf-badge match">${b.match_score}% Match</span>
               <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person (${esc(pov.label)})</span>
               ${b.series_badge ? `<span class="abf-badge pov-low">${esc(b.series_badge)}</span>` : ''}
+              ${b.box_set_badge ? `<span class="abf-badge pov-med">${esc(b.box_set_badge)}</span>` : ''}
               ${b.download_ready ? '<span class="abf-badge pov-high">ABB Download Ready ✓</span>' : ''}
             </div>
+            <div class="abf-quote-slot abf-meta" style="font-style:italic;color:#cbd5e1;${b.opening_quote ? '' : 'display:none;'}">${b.opening_quote ? `"${esc(b.opening_quote)}"` : ''}</div>
             ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
             <div class="abf-summary">${esc(b.summary || 'No description available.')}</div>
             <ul class="abf-reasons">${(b.match_reasons || []).slice(0, 3).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -139,8 +141,10 @@
               ${b.facebook_url ? `<a class="btn btn-secondary abf-ext-link" href="${esc(b.facebook_url)}" ${linkTarget}>Facebook</a>` : ''}
               <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
               <button type="button" class="btn btn-primary abf-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
+              ${b.sample_url ? `<button type="button" class="btn btn-secondary abf-preview-play">▶ Preview Voice</button>` : ''}
               <button type="button" class="btn btn-secondary abf-audio-pov" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Verify Audio POV</button>
               <button type="button" class="btn btn-secondary abf-voice-fp" data-narrator="${esc((b.narrators || [])[0] || '')}" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Voice Match</button>
+              ${(b.narrators || [])[0] ? `<button type="button" class="btn btn-secondary abf-narrator-more" data-narrator="${esc((b.narrators || [])[0])}">More by Narrator</button><button type="button" class="btn btn-secondary abf-narrator-mute" data-narrator="${esc((b.narrators || [])[0])}">Mute Narrator</button>` : ''}
               <button type="button" class="btn btn-secondary abf-more" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.narrators || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim())}">More Like This</button>
               <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' ? 'Saved ✓' : 'Save'}</button>
               <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
@@ -237,6 +241,7 @@
           if (data.ok) {
             btn.textContent = 'Queued ✓';
             btn.title = `${data.source}: ${data.matched_title}`;
+            if (typeof refreshDownloadBar === 'function') refreshDownloadBar(true);
           } else {
             btn.textContent = 'Not Found';
             btn.title = data.error || 'Failed';
@@ -244,6 +249,59 @@
           }
         } catch (e) {
           btn.textContent = orig;
+          btn.disabled = false;
+        }
+      });
+    });
+
+    grid.querySelectorAll('.abf-preview-play').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = btn.closest('.abf-book');
+        const audio = card?.querySelector('audio');
+        if (audio) {
+          if (audio.paused) {
+            audio.play().catch(() => {});
+            btn.textContent = '⏸ Pause Preview';
+          } else {
+            audio.pause();
+            btn.textContent = '▶ Preview Voice';
+          }
+        }
+        const povBtn = card?.querySelector('.abf-audio-pov');
+        if (povBtn && !povBtn.disabled && povBtn.textContent === 'Verify Audio POV') {
+          povBtn.click();
+        }
+      });
+    });
+
+    grid.querySelectorAll('.abf-narrator-more').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const narr = btn.dataset.narrator || '';
+        if (narr) {
+          document.getElementById('abfMood').value = narr;
+          loadRecommendations();
+        }
+      });
+    });
+
+    grid.querySelectorAll('.abf-narrator-mute').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const narr = btn.dataset.narrator || '';
+        if (!narr) return;
+        btn.disabled = true;
+        try {
+          await apiFetch('/api/narrator/mute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ narrator: narr, action: 'mute' }),
+          });
+          document.querySelectorAll('.abf-narrator-mute').forEach((other) => {
+            if ((other.dataset.narrator || '').toLowerCase() === narr.toLowerCase()) {
+              other.closest('.abf-book')?.remove();
+            }
+          });
+          showTopBanner(`Muted narrator: ${narr} (hidden from future recommendations).`);
+        } catch (e) {
           btn.disabled = false;
         }
       });
@@ -378,10 +436,23 @@
               <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person</span>
               <span class="abf-badge pov-low">${esc((b.sources || [b.source]).join(', '))}</span>
             </div>
+            <div class="abf-actions">
+              <button type="button" class="btn btn-secondary abf-lib-similar" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim() || b.title)}">Find Similar 1st-Person</button>
+            </div>
           </div>
         `;
       })
       .join('');
+
+    document.getElementById('abfLibGrid').querySelectorAll('.abf-lib-similar').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.seed) {
+          document.getElementById('abfMood').value = btn.dataset.seed;
+          document.querySelector('.abf-tab[data-tab="recs"]')?.click();
+          loadRecommendations();
+        }
+      });
+    });
   }
 
   async function loadLibrary() {
@@ -407,6 +478,8 @@
     const adultOnly = document.getElementById('abfAdultOnly')?.checked ?? true;
     const seriesOnly = document.getElementById('abfSeriesOnly')?.checked ?? true;
     const maleNarratorOnly = document.getElementById('abfMaleNarratorOnly')?.checked ?? true;
+    const downloadOnly = document.getElementById('abfDownloadOnly')?.checked ?? false;
+    const hiddenGems = document.getElementById('abfHiddenGems')?.checked ?? false;
     const seriesFilter = seriesOnly ? 'entry_or_next' : 'all';
     const excludeTropes = Array.from(document.querySelectorAll('.abf-excl:checked')).map((el) => el.value).join(',');
     const status = document.getElementById('abfStatus');
@@ -417,6 +490,8 @@
       adult_only: adultOnly,
       series_only: seriesOnly,
       male_narrator_only: maleNarratorOnly,
+      verified_download_only: downloadOnly,
+      hidden_gems: hiddenGems,
       series_filter: seriesFilter,
       exclude_tropes: excludeTropes,
     };
@@ -454,6 +529,7 @@
       renderTaste(data.profile);
       status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles across all sources: ${(data.queries_used || []).join(' | ')}`;
       renderRecs(state.recommendations);
+      runBackgroundAudioPovCheck(state.recommendations);
     } catch (err) {
       if (seq === activeSearchSeq) {
         status.textContent = `Could not reach backend at ${getApiBase()}.`;
@@ -470,9 +546,118 @@
       document.getElementById('abfSavedTab').classList.toggle('abf-panel-hidden', target !== 'saved');
       document.getElementById('abfGapsTab').classList.toggle('abf-panel-hidden', target !== 'gaps');
       document.getElementById('abfRadarTab').classList.toggle('abf-panel-hidden', target !== 'radar');
+      document.getElementById('abfNewTab').classList.toggle('abf-panel-hidden', target !== 'new');
       document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', target !== 'library');
+      if (target === 'new' && !document.getElementById('abfNewGrid')?.children.length) {
+        loadNewReleases();
+      }
     });
   });
+
+  async function runBackgroundAudioPovCheck(recs) {
+    const candidates = (recs || []).filter((r) => r.sample_url || r.asin).slice(0, 4);
+    if (!candidates.length) return;
+    try {
+      const res = await apiFetch('/api/audio-pov/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: candidates.map((c) => ({
+            title: c.title,
+            author: (c.authors || [])[0] || '',
+            asin: c.asin || '',
+            sample_url: c.sample_url || '',
+          })),
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      (data.results || []).forEach((r) => {
+        if (!r.ok) return;
+        document.querySelectorAll('.abf-audio-pov').forEach((btn) => {
+          if (btn.dataset.title === r.title) {
+            btn.textContent = r.confirmed_first_person ? 'Audio: 1st-Person ✓' : 'Audio: 3rd/Other';
+            const card = btn.closest('.abf-book');
+            const badges = card?.querySelector('.abf-badges');
+            if (r.confirmed_first_person && badges && !badges.querySelector('.abf-audio-verified-badge')) {
+              const sp = document.createElement('span');
+              sp.className = 'abf-badge pov-high abf-audio-verified-badge';
+              sp.textContent = 'Audio-Verified 1st-Person ✓';
+              badges.appendChild(sp);
+            }
+            const qSlot = card?.querySelector('.abf-quote-slot');
+            if (qSlot && r.transcript_snippet && !qSlot.textContent.trim()) {
+              qSlot.style.display = 'block';
+              qSlot.textContent = `"${r.transcript_snippet}"`;
+            }
+          }
+        });
+      });
+    } catch (e) {}
+  }
+
+  let _dlTimer = null;
+  async function refreshDownloadBar(forceShow) {
+    const bar = document.getElementById('abfDownloadBar');
+    if (!bar) return;
+    try {
+      const res = await apiFetch('/api/qbit/progress');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ok) return;
+      const active = data.active || [];
+      if (active.length > 0) {
+        bar.style.display = 'block';
+        bar.innerHTML = active.map((t) => {
+          const eta = t.eta_sec > 0 && t.eta_sec < 86400 ? `${Math.ceil(t.eta_sec / 60)}m left` : '';
+          const isStalled = t.state === 'stalledDL' || t.dlspeed_kbps === 0;
+          return `<div style="margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.82rem;flex-wrap:wrap;">
+              <strong>⬇ ${esc(t.name)}</strong>
+              <span style="display:flex;align-items:center;gap:8px;">
+                <span>${t.progress_pct}% • ${t.dlspeed_kbps} KB/s ${eta ? '• ' + eta : ''}</span>
+                ${isStalled ? `<button type="button" class="btn btn-secondary abf-swap-stalled" data-hash="${esc(t.hash || '')}" data-name="${esc(t.name || '')}" style="padding:2px 8px;font-size:0.72rem;">Swap Stalled</button>` : ''}
+              </span>
+            </div>
+            <div style="height:6px;background:rgba(15,23,42,0.7);border-radius:4px;overflow:hidden;margin-top:4px;">
+              <div style="height:100%;width:${Math.min(100, t.progress_pct)}%;background:#10b981;"></div>
+            </div>
+          </div>`;
+        }).join('');
+        bar.querySelectorAll('.abf-swap-stalled').forEach((sbtn) => {
+          sbtn.addEventListener('click', async () => {
+            sbtn.disabled = true;
+            sbtn.textContent = 'Swapping...';
+            try {
+              const sres = await apiFetch('/api/qbit/swap-stalled', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ hash: sbtn.dataset.hash || '', name: sbtn.dataset.name || '' }),
+              });
+              const sdata = await sres.json();
+              showTopBanner(sdata.ok ? `Swapped stalled torrent -> ${sdata.replacement} (${sdata.source})` : (sdata.error || 'No seeded alt found.'));
+              refreshDownloadBar(false);
+            } catch (e) {
+              sbtn.disabled = false;
+              sbtn.textContent = 'Swap Stalled';
+            }
+          });
+        });
+        if (!_dlTimer) {
+          _dlTimer = setInterval(() => refreshDownloadBar(false), 8000);
+        }
+      } else {
+        if (_dlTimer) { clearInterval(_dlTimer); _dlTimer = null; }
+        if (forceShow || (bar.style.display === 'block' && data.completed_count > 0)) {
+          bar.style.display = 'block';
+          bar.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span>✓ <strong>${data.completed_count}</strong> audiobook(s) ready in Audiobookshelf.</span>
+            <a href="https://audiobooks.digitalresolve.ca" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:4px 12px;font-size:0.78rem;">▶ Listen in Audiobookshelf</a>
+          </div>`;
+        }
+      }
+    } catch (e) {}
+  }
 
   function showTopBanner(msg) {
     const banner = document.getElementById('abfTopBanner');
@@ -731,6 +916,89 @@
     await loadRecommendations();
   });
 
+  document.getElementById('abfBtnPullReddit')?.addEventListener('click', async () => {
+    const btn = document.getElementById('abfBtnPullReddit');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Scanning Reddit...';
+    try {
+      const res = await apiFetch('/api/discovery/reddit', { method: 'POST' });
+      const data = await res.json();
+      showTopBanner(`Reddit Harvester: checked ${data.threads_checked || 0} threads, added ${data.added || 0} new 1st-person mentions.`);
+      await loadRecommendations();
+    } catch (e) {
+      showTopBanner(`Reddit harvest failed: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  async function loadNewReleases() {
+    const status = document.getElementById('abfNewStatus');
+    const grid = document.getElementById('abfNewGrid');
+    if (status) status.textContent = 'Fetching Audible 1st-person releases...';
+    try {
+      const res = await apiFetch('/api/discovery/new-releases');
+      const data = await res.json();
+      const items = data.releases || [];
+      document.getElementById('abfNewCount').textContent = items.length;
+      if (status) status.textContent = `Found ${items.length} recent 1st-person titles.`;
+      if (!grid) return;
+      grid.innerHTML = items.map((b) => `
+        <article class="abf-book">
+          <div class="abf-book-top">
+            ${b.cover_url ? `<img class="abf-cover" src="${esc(b.cover_url)}" alt="" loading="lazy" />` : '<div class="abf-cover"></div>'}
+            <div>
+              <h3>${esc(b.title)}</h3>
+              <div class="abf-meta">${esc((b.authors || []).join(', '))}${b.narrators?.length ? ` • Narrated by ${esc(b.narrators.join(', '))}` : ''}</div>
+            </div>
+          </div>
+          <div class="abf-badges">
+            <span class="abf-badge ${povBadge((b.pov || {}).percent || 0)}">${(b.pov || {}).percent || 0}% 1st-Person</span>
+          </div>
+          ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
+          <div class="abf-actions">
+            <button type="button" class="btn btn-primary abf-new-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
+          </div>
+        </article>
+      `).join('');
+      grid.querySelectorAll('.abf-new-abb').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true; btn.textContent = 'Grabbing...';
+          try {
+            const r = await apiFetch('/api/audiobay/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }) });
+            const d = await r.json();
+            btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+            if (d.ok) refreshDownloadBar(true); else btn.disabled = false;
+          } catch (e) { btn.disabled = false; btn.textContent = '1-Click ABB'; }
+        });
+      });
+    } catch (e) {
+      if (status) status.textContent = `Failed to load new releases: ${e.message}`;
+    }
+  }
+  document.getElementById('abfBtnLoadNew')?.addEventListener('click', loadNewReleases);
+
+  document.getElementById('abfBtnPullGoodreads')?.addEventListener('click', async () => {
+    const btn = document.getElementById('abfBtnPullGoodreads');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Scanning Goodreads...';
+    try {
+      const res = await apiFetch('/api/discovery/goodreads', { method: 'POST' });
+      const data = await res.json();
+      showTopBanner(`Goodreads Harvester: checked ${data.pages_checked || 0} lists, added ${data.added || 0} new 1st-person titles.`);
+      await loadRecommendations();
+    } catch (e) {
+      showTopBanner(`Goodreads harvest failed: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
   loadLibrary();
   loadRecommendations();
+  refreshDownloadBar(false);
 })();

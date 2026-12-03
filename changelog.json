@@ -1,7 +1,22 @@
 {
-    "updatedAt":  "2026-11-27T06:42:25Z",
-    "currentVersion":  "v2.9.63",
+    "updatedAt":  "2026-12-03T19:14:23Z",
+    "currentVersion":  "v2.9.64",
     "releases":  [
+                     {
+                         "version":  "v2.9.64",
+                         "date":  "December 3, 2026",
+                         "title":  "Bedside SSH \u0026 Audiobook Discovery Suite",
+                         "changes":  [
+                                         {
+                                             "label":  "Bedside SSH Portal",
+                                             "text":  "Added Bedside SSH link on index.html and services.html via ssh.digitalresolve.ca"
+                                         },
+                                         {
+                                             "label":  "Audiobook Discovery Suite",
+                                             "text":  "Added New Releases tab, Reddit/Goodreads POV harvesters, Hidden Gems, Box-Set badges, opening quote preview, live qBit progress \u0026 Swap Stalled"
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v2.9.63",
                          "date":  "November 27, 2026",

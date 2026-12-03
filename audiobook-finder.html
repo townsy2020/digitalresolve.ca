@@ -107,6 +107,7 @@
         </div>
       </div>
       <div id="abfTopBanner" class="abf-top-banner"></div>
+      <div id="abfDownloadBar" class="abf-top-banner" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.1);"></div>
     </section>
 
     <section class="abf-card">
@@ -149,7 +150,17 @@
           <input id="abfMaleNarratorOnly" type="checkbox" checked />
           <span>Male Narrator Only</span>
         </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;" title="Pre-check AudiobookBay magnet availability so only downloadable matches show in full results">
+          <input id="abfDownloadOnly" type="checkbox" />
+          <span>Downloadable Only</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;" title="Filter to 4.4★+ books with 50-1,500 reviews instead of mega-bestsellers">
+          <input id="abfHiddenGems" type="checkbox" />
+          <span>Hidden Gems</span>
+        </label>
         <button type="button" id="abfBtnDiscover" class="btn btn-primary">Find Audiobooks</button>
+        <button type="button" id="abfBtnPullReddit" class="btn btn-secondary" title="Harvest recent Reddit r/audiobooks, r/litrpg &amp; r/Fantasy 1st-person threads">Pull Live Reddit Recs</button>
+        <button type="button" id="abfBtnPullGoodreads" class="btn btn-secondary" title="Harvest Goodreads First-Person POV Listopia &amp; shelf picks">Pull Goodreads POV</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:0.78rem;color:#94a3b8;">
         <span>Exclude:</span>
@@ -164,6 +175,7 @@
         <button type="button" class="abf-tab" data-tab="saved">Saved Wishlist (<span id="abfSavedCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="gaps">Series Gaps (<span id="abfGapsCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="radar">Release Radar (<span id="abfRadarCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="new">New Releases (<span id="abfNewCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="library">Your Merged Library (<span id="abfLibCount">0</span>)</button>
       </div>
     </section>
@@ -191,6 +203,14 @@
         <span id="abfRadarStatus" class="abf-sub"></span>
       </div>
       <div id="abfRadarGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfNewTab" class="abf-panel-hidden">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+        <button type="button" id="abfBtnLoadNew" class="btn btn-primary">Load Audible 1st-Person New Releases</button>
+        <span id="abfNewStatus" class="abf-sub"></span>
+      </div>
+      <div id="abfNewGrid" class="abf-grid"></div>
     </section>
 
     <section id="abfLibTab" class="abf-panel-hidden">
