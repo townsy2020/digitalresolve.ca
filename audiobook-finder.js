@@ -12,20 +12,22 @@
     return 'https://wake.digitalresolve.ca/api/audiobook-finder';
   };
 
-  async function apiFetch(path, opts) {
+  async function apiFetch(path, opts = {}) {
     const primary = getApiBase();
+    const isJsonResp = (r) => r && r.ok && (r.headers.get('content-type') || '').includes('application/json');
+    const primaryOpts = primary.includes('digitalresolve.ca') ? { ...opts, credentials: 'include' } : opts;
     try {
-      const res = await fetch(`${primary}${path}`, opts);
-      if (res.ok) return res;
+      const res = await fetch(`${primary}${path}`, primaryOpts);
+      if (isJsonResp(res)) return res;
       if (primary !== 'http://127.0.0.1:8095') {
         const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
-        if (localRes.ok) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+        if (isJsonResp(localRes)) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
       }
       return res;
     } catch (e) {
       if (primary !== 'http://127.0.0.1:8095') {
         const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
-        if (localRes.ok) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+        if (isJsonResp(localRes)) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
       }
       throw e;
     }
