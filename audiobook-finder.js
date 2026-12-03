@@ -135,6 +135,7 @@
               ${b.reddit_url ? `<a class="btn btn-secondary" href="${esc(b.reddit_url)}" target="_blank" rel="noopener">Reddit</a>` : ''}
               ${b.facebook_url ? `<a class="btn btn-secondary" href="${esc(b.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ''}
               <button type="button" class="btn btn-secondary abf-prowlarr" data-title="${esc(b.title)}">Prowlarr</button>
+              <button type="button" class="btn btn-primary abf-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
               <button type="button" class="btn btn-secondary abf-more" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.narrators || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim())}">More Like This</button>
               <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' ? 'Saved ✓' : 'Save'}</button>
               <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
@@ -145,6 +146,33 @@
         `;
       })
       .join('');
+
+    grid.querySelectorAll('.abf-abb').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Grabbing...';
+        try {
+          const res = await apiFetch('/api/audiobay/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }),
+          });
+          const data = await res.json();
+          if (data.ok) {
+            btn.textContent = 'Queued ✓';
+            btn.title = `${data.source}: ${data.matched_title}`;
+          } else {
+            btn.textContent = 'Not Found';
+            btn.title = data.error || 'Failed';
+            btn.disabled = false;
+          }
+        } catch (e) {
+          btn.textContent = orig;
+          btn.disabled = false;
+        }
+      });
+    });
 
     grid.querySelectorAll('.abf-more').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -292,7 +320,9 @@
     }
   }
 
+  let activeSearchSeq = 0;
   async function loadRecommendations() {
+    const seq = ++activeSearchSeq;
     const mood = document.getElementById('abfMood').value;
     const strict = document.getElementById('abfStrictPov').checked;
     const adultOnly = document.getElementById('abfAdultOnly')?.checked ?? true;
@@ -300,29 +330,53 @@
     const seriesFilter = seriesOnly ? 'entry_or_next' : 'all';
     const excludeTropes = Array.from(document.querySelectorAll('.abf-excl:checked')).map((el) => el.value).join(',');
     const status = document.getElementById('abfStatus');
-    status.textContent = 'Cross-referencing Audible, Goodreads & community mentions...';
+    status.textContent = 'Chunk 1/2: Loading fast Audible matches...';
+    const baseParams = {
+      mood,
+      strict_pov: strict,
+      adult_only: adultOnly,
+      series_only: seriesOnly,
+      series_filter: seriesFilter,
+      exclude_tropes: excludeTropes,
+    };
+
     try {
-      const params = new URLSearchParams({
-        mood,
-        strict_pov: strict,
-        adult_only: adultOnly,
-        series_only: seriesOnly,
-        series_filter: seriesFilter,
-        exclude_tropes: excludeTropes,
-        limit: '24',
-      });
-      const res = await apiFetch(`/api/recommendations?${params.toString()}`);
+      // Chunk 1: Fast initial batch (~1-2s)
+      const fastParams = new URLSearchParams({ ...baseParams, fast: 'true', limit: '12' });
+      const fastRes = await apiFetch(`/api/recommendations?${fastParams.toString()}`);
+      if (seq !== activeSearchSeq) return;
+      if (fastRes.ok) {
+        const fastData = await fastRes.json();
+        if (seq !== activeSearchSeq) return;
+        state.recommendations = fastData.recommendations || [];
+        state.saved = state.recommendations.filter((r) => r.feedback === 'saved');
+        renderSaved();
+        renderPills(fastData.source_status);
+        renderTaste(fastData.profile);
+        if (state.recommendations.length > 0) {
+          renderRecs(state.recommendations);
+        }
+        status.textContent = `Chunk 1 loaded (${state.recommendations.length} shown). Chunk 2/2: Cross-referencing Apple Books, OpenLibrary, Google Books, LibriVox & Goodreads...`;
+      }
+
+      // Chunk 2: Full multi-source enrichment
+      const fullParams = new URLSearchParams({ ...baseParams, fast: 'false', limit: '24' });
+      const res = await apiFetch(`/api/recommendations?${fullParams.toString()}`);
+      if (seq !== activeSearchSeq) return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (seq !== activeSearchSeq) return;
       state.recommendations = data.recommendations || [];
       state.saved = state.recommendations.filter((r) => r.feedback === 'saved');
       renderSaved();
       renderPills(data.source_status);
       renderTaste(data.profile);
-      status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles using: ${(data.queries_used || []).join(' | ')}`;
+      status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles across all sources: ${(data.queries_used || []).join(' | ')}`;
       renderRecs(state.recommendations);
     } catch (err) {
-      status.textContent = `Could not reach backend at ${getApiBase()}.`;
+      if (seq === activeSearchSeq) {
+        status.textContent = `Could not reach backend at ${getApiBase()}.`;
+      }
     }
   }
 
