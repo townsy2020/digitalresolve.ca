@@ -150,7 +150,7 @@
 
     var logsHtml = '';
     if (logErrors.length === 0) {
-      logsHtml = '<div style="font-size:0.76rem;color:#6ee7b7;padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);">0 real errors across ' + Number(d.logsScanned || 0) + ' operational logs (24h).</div>';
+      logsHtml = '<div style="font-size:0.76rem;color:#6ee7b7;padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);">0 real errors across ' + safeNum(d.logsScanned, 0) + ' operational logs (24h).</div>';
     } else {
       var shownLogs = logErrors.slice(0, 6);
       for (var l = 0; l < shownLogs.length; l++) {
@@ -162,7 +162,7 @@
           '<div style="padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.65);border:1px solid ' + (le.recovered ? 'rgba(148,163,184,0.22)' : 'rgba(245,158,11,0.32)') + ';font-size:0.74rem;">' +
           '<div style="display:flex;justify-content:space-between;gap:8px;color:' + (le.recovered ? '#cbd5e1' : '#fcd34d') + ';font-weight:600;align-items:center;">' +
             '<span>' + escapeHtml(le.host) + ' / ' + escapeHtml(le.log) + recBadge + '</span>' +
-            '<span>&times;' + Number(le.count || 1) + (le.lastAt ? ' &bull; ' + escapeHtml(le.lastAt) : '') + '</span>' +
+            '<span>&times;' + safeNum(le.count, 1) + (le.lastAt ? ' &bull; ' + escapeHtml(le.lastAt) : '') + '</span>' +
           '</div>' +
           '<div style="color:#cbd5e1;margin-top:3px;font-family:var(--font-mono,monospace);font-size:0.7rem;word-break:break-word;">' + escapeHtml(le.sample || '') + '</div>' +
           (le.hint ? '<div style="color:#7dd3fc;margin-top:3px;font-size:0.69rem;">Fix hint: ' + escapeHtml(le.hint) + '</div>' : '') +
@@ -199,11 +199,11 @@
       '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">' +
         '<div>' +
           '<h3 style="margin:0;font-size:1.05rem;color:#f8fafc;">24h Real-Error Health Digest &amp; Automated DR Drill</h3>' +
-          '<div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Noise-filtered Desktop &amp; NUC audit &bull; ' + Number(d.tasksScanned || 0) + ' tasks &bull; ' + Number(d.logsScanned || 0) + ' logs' + (d.logStorageMB != null ? (' (' + Number(d.logStorageMB).toFixed(1) + ' MB capped)') : '') + ' &bull; Updated ' + escapeHtml(fmtRel(d.generatedAt)) + '</div>' +
+          '<div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Noise-filtered Desktop &amp; NUC audit &bull; ' + safeNum(d.tasksScanned, 0) + ' tasks &bull; ' + safeNum(d.logsScanned, 0) + ' logs' + (d.logStorageMB != null && isFinite(Number(d.logStorageMB)) ? (' (' + Number(d.logStorageMB).toFixed(1) + ' MB capped)') : '') + ' &bull; Updated ' + escapeHtml(fmtRel(d.generatedAt)) + '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
           statusPill(overallStatus, overallLabel) +
-          statusPill(drStatus, 'DR: ' + Number(d.drPass || 0) + ' Pass / ' + Number(d.drWarn || 0) + ' Warn / ' + Number(d.drFail || 0) + ' Fail') +
+          statusPill(drStatus, 'DR: ' + safeNum(d.drPass, 0) + ' Pass / ' + safeNum(d.drWarn, 0) + ' Warn / ' + safeNum(d.drFail, 0) + ' Fail') +
           '<button type="button" class="btn btn-secondary" id="btn-refresh-health-digest" style="font-size:0.74rem;padding:4px 10px;">Refresh</button>' +
         '</div>' +
       '</div>' +
@@ -261,12 +261,24 @@
     if (btn) btn.addEventListener('click', function () { loadAndRender(); });
   }
 
+  function safeNum(v, fallback) {
+    var n = Number(v);
+    return isFinite(n) ? n : (fallback != null ? fallback : 0);
+  }
+
+  var fetching = false;
   async function loadAndRender() {
-    var res = await fetchHealthDigest();
-    if (res.ok) {
-      renderDigest(res.data);
-    } else {
-      renderOffline(res.error);
+    if (fetching) return;
+    fetching = true;
+    try {
+      var res = await fetchHealthDigest();
+      if (res.ok) {
+        renderDigest(res.data);
+      } else {
+        renderOffline(res.error);
+      }
+    } finally {
+      fetching = false;
     }
   }
 
@@ -275,6 +287,14 @@
     loadAndRender();
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(loadAndRender, REFRESH_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      } else if (!pollTimer) {
+        loadAndRender();
+        pollTimer = setInterval(loadAndRender, REFRESH_MS);
+      }
+    });
   }
 
   if (document.readyState === 'loading') {

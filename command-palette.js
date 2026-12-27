@@ -72,7 +72,7 @@
       }
     }
     if (typeof window.showToast === 'function') {
-      window.showToast(msg, ok ? 'success' : 'error');
+      window.showToast(ok ? 'success' : 'error', msg, '');
     }
     return ok;
   }

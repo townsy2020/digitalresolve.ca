@@ -116,7 +116,7 @@
       } catch (_err) {}
     }
     if (typeof window.showToast === 'function') {
-      window.showToast(msg, ok ? 'success' : 'error');
+      window.showToast(ok ? 'success' : 'error', msg, '');
     }
     btn.textContent = ok ? 'Scan Running on NUC...' : origText;
     setTimeout(function () {
@@ -289,12 +289,19 @@
     if (btn) btn.addEventListener('click', function () { loadAndRender(); });
   }
 
+  var fetching = false;
   async function loadAndRender() {
-    var res = await fetchIntel();
-    if (res.ok) {
-      renderIntel(res.data);
-    } else {
-      renderOffline(res.error);
+    if (fetching) return;
+    fetching = true;
+    try {
+      var res = await fetchIntel();
+      if (res.ok) {
+        renderIntel(res.data);
+      } else {
+        renderOffline(res.error);
+      }
+    } finally {
+      fetching = false;
     }
   }
 
@@ -303,6 +310,14 @@
     loadAndRender();
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(loadAndRender, REFRESH_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      } else if (!pollTimer) {
+        loadAndRender();
+        pollTimer = setInterval(loadAndRender, REFRESH_MS);
+      }
+    });
   }
 
   if (document.readyState === 'loading') {
