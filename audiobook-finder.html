@@ -9,7 +9,7 @@
   <title>First-Person Audiobook Finder - Digital Resolve</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
   <meta name="description" content="Digital Resolve Homelab - First-Person Audiobook Finder cross-referencing Audiobookshelf, Audible, Goodreads, Reddit & Facebook">
-  <link rel="stylesheet" href="styles.css?v=2.9.63">
+  <link rel="stylesheet" href="styles.css?v=2.9.64">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -65,6 +65,12 @@
     .abf-top-banner { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #e2e8f0; font-size: 0.84rem; display: none; }
     dialog.abf-modal::backdrop { background: rgba(2, 6, 23, 0.78); }
   </style>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0ea5e9">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body id="top">
   <a href="#main-content" class="skip-to-content">Skip to main content</a>
@@ -108,6 +114,7 @@
       </div>
       <div id="abfTopBanner" class="abf-top-banner"></div>
       <div id="abfDownloadBar" class="abf-top-banner" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.1);"></div>
+      <div id="abfSequelBar" class="abf-top-banner" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.1);"></div>
     </section>
 
     <section class="abf-card">
@@ -132,6 +139,19 @@
     </section>
 
     <section class="abf-card">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <span class="abf-label" style="margin:0;">Presets:</span>
+        <button type="button" class="abf-chip abf-preset" data-mood="litrpg" data-strict="1" data-gems="0">LitRPG Grind</button>
+        <button type="button" class="abf-chip abf-preset" data-mood="detective noir thriller" data-strict="1" data-gems="1">Gritty Noir</button>
+        <button type="button" class="abf-chip abf-preset" data-mood="science fiction survival" data-strict="0" data-gems="0">Hard Sci-Fi</button>
+        <button type="button" class="abf-chip abf-preset" data-mood="urban fantasy" data-strict="1" data-gems="0">Urban Fantasy</button>
+        <button type="button" id="abfBtnPinSearch" class="abf-chip" style="border-color:#10b981;color:#34d399;" title="Pin current mood/filters for nightly AutoLoop ntfy alerts">+ Pin Search Alert</button>
+        <span class="abf-label" style="margin:0 0 0 8px;">Length:</span>
+        <button type="button" class="abf-chip abf-dur-chip active" data-min="0" data-max="0" style="border-color:#38bdf8;color:#38bdf8;">All</button>
+        <button type="button" class="abf-chip abf-dur-chip" data-min="0" data-max="10">&lt;10h</button>
+        <button type="button" class="abf-chip abf-dur-chip" data-min="10" data-max="20">10-20h</button>
+        <button type="button" class="abf-chip abf-dur-chip" data-min="20" data-max="0">20h+ Epic</button>
+      </div>
       <div class="abf-search-row">
         <input id="abfMood" class="abf-input" type="text" placeholder="Optional mood, theme, or narrator (e.g. 'sci-fi survival', 'Ray Porter', 'noir')..." />
         <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;">
@@ -158,30 +178,44 @@
           <input id="abfHiddenGems" type="checkbox" />
           <span>Hidden Gems</span>
         </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;" title="Only show finished series or complete box sets (no cliffhangers)">
+          <input id="abfCompletedSeries" type="checkbox" />
+          <span>Completed Series Only</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:#e2e8f0;cursor:pointer;" title="Filter to recent (<=18mo) Book #1 debuts with 4.5★+ and 50-500 reviews">
+          <input id="abfBreakoutDebut" type="checkbox" />
+          <span>Breakout Debut</span>
+        </label>
         <button type="button" id="abfBtnDiscover" class="btn btn-primary">Find Audiobooks</button>
         <button type="button" id="abfBtnPullReddit" class="btn btn-secondary" title="Harvest recent Reddit r/audiobooks, r/litrpg &amp; r/Fantasy 1st-person threads">Pull Live Reddit Recs</button>
         <button type="button" id="abfBtnPullGoodreads" class="btn btn-secondary" title="Harvest Goodreads First-Person POV Listopia &amp; shelf picks">Pull Goodreads POV</button>
+        <button type="button" id="abfBtnReverseSearch" class="btn btn-secondary" title="Browse seeded Prowlarr audiobooks first, then score 1st-person POV">Reverse Search (Seeded)</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:0.78rem;color:#94a3b8;">
         <span>Exclude:</span>
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="abridged" checked /> Abridged</label>
-        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="full_cast" /> Full Cast / Dramatized</label>
+        <label class="abf-chip"><input type="checkbox" class="abf-excl" value="full_cast" checked /> Full Cast / Dramatized</label>
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="harem" /> Harem</label>
         <label class="abf-chip"><input type="checkbox" class="abf-excl" value="novella" /> Short (&lt;4h / Novella)</label>
         <label class="abf-chip" title="Open Audible/Goodreads/Reddit/Facebook links in the same tab to avoid popup blockers"><input type="checkbox" id="abfSameTabLinks" /> Open Links in Same Tab</label>
       </div>
       <div class="abf-tabs">
         <button type="button" class="abf-tab active" data-tab="recs">Recommendations (<span id="abfRecCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="gold">Gold Picks (<span id="abfGoldCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="saved">Saved Wishlist (<span id="abfSavedCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="gaps">Series Gaps (<span id="abfGapsCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="radar">Release Radar (<span id="abfRadarCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="new">New Releases (<span id="abfNewCount">0</span>)</button>
+        <button type="button" class="abf-tab" data-tab="near">Near-Misses (<span id="abfNearCount">0</span>)</button>
         <button type="button" class="abf-tab" data-tab="library">Your Merged Library (<span id="abfLibCount">0</span>)</button>
       </div>
     </section>
 
     <section id="abfRecsTab">
-      <div id="abfStatus" class="abf-sub" style="margin-bottom:10px;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <div id="abfStatus" class="abf-sub" style="margin:0;"></div>
+        <button type="button" id="abfBtnAuditionTop5" class="btn btn-secondary" style="padding:4px 12px;font-size:0.8rem;" title="Auto-play top 5 voice samples back-to-back">▶ Audition Top 5</button>
+      </div>
       <div id="abfRecGrid" class="abf-grid"></div>
     </section>
 
@@ -189,9 +223,18 @@
       <div id="abfSavedGrid" class="abf-grid"></div>
     </section>
 
+    <section id="abfGoldTab" class="abf-panel-hidden">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+        <button type="button" id="abfBtnRunGold" class="btn btn-primary">Run Deep Gold Pipeline</button>
+        <span id="abfGoldStatus" class="abf-sub">Pre-verified via 3-hop graph + Whisper POV + Acoustic F0 + Narrative DNA + ABB seeds.</span>
+      </div>
+      <div id="abfGoldGrid" class="abf-grid"></div>
+    </section>
+
     <section id="abfGapsTab" class="abf-panel-hidden">
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
         <button type="button" id="abfBtnScanGaps" class="btn btn-primary">Scan Missing Series Installments</button>
+        <button type="button" id="abfBtnScanSpinoffs" class="btn btn-secondary">Find Universe Spin-Offs</button>
         <span id="abfGapsStatus" class="abf-sub"></span>
       </div>
       <div id="abfGapsGrid" class="abf-grid"></div>
@@ -211,6 +254,11 @@
         <span id="abfNewStatus" class="abf-sub"></span>
       </div>
       <div id="abfNewGrid" class="abf-grid"></div>
+    </section>
+
+    <section id="abfNearTab" class="abf-panel-hidden">
+      <div class="abf-sub" style="margin-bottom:10px;">High-taste books filtered out by strict gates — inspect the exact rejection reason or verify audio POV on the fly.</div>
+      <div id="abfNearGrid" class="abf-grid"></div>
     </section>
 
     <section id="abfLibTab" class="abf-panel-hidden">
@@ -264,7 +312,8 @@
     </div>
   </dialog>
 
-  <script src="app.js?v=2.9.63"></script>
-  <script src="audiobook-finder.js?v=2.9.63"></script>
+  <script src="app.js?v=2.9.64"></script>
+  <script src="audiobook-finder.js?v=2.9.64"></script>
+  <script src="command-palette.js?v=3.0.0"></script>
 </body>
 </html>

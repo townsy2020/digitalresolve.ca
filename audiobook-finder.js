@@ -14,26 +14,104 @@
 
   async function apiFetch(path, opts = {}) {
     const primary = getApiBase();
-    const isJsonResp = (r) => r && r.ok && (r.headers.get('content-type') || '').includes('application/json');
+    const hasJsonCt = (r) => Boolean(r && r.headers && typeof r.headers.get === 'function' && (r.headers.get('content-type') || '').toLowerCase().includes('application/json'));
     const primaryOpts = primary.includes('digitalresolve.ca') ? { ...opts, credentials: 'include' } : opts;
     try {
       const res = await fetch(`${primary}${path}`, primaryOpts);
-      if (isJsonResp(res)) return res;
+      if (hasJsonCt(res)) return res;
       if (primary !== 'http://127.0.0.1:8095') {
-        const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
-        if (isJsonResp(localRes)) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+        try {
+          const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
+          if (hasJsonCt(localRes)) {
+            if (localRes.ok) resolvedApiBase = 'http://127.0.0.1:8095';
+            return localRes;
+          }
+        } catch (_localErr) {}
       }
       return res;
     } catch (e) {
       if (primary !== 'http://127.0.0.1:8095') {
-        const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
-        if (isJsonResp(localRes)) { resolvedApiBase = 'http://127.0.0.1:8095'; return localRes; }
+        try {
+          const localRes = await fetch(`http://127.0.0.1:8095${path}`, opts);
+          if (hasJsonCt(localRes)) {
+            if (localRes.ok) resolvedApiBase = 'http://127.0.0.1:8095';
+            return localRes;
+          }
+        } catch (_localErr) {}
       }
       throw e;
     }
   }
 
-  const state = { library: [], recommendations: [], saved: [] };
+  const SAVED_STORAGE_KEY = 'dr_abf_saved_books';
+  function loadSavedFromStorage() {
+    try {
+      const raw = localStorage.getItem(SAVED_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((b) => b && b.fb_key) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function persistSaved() {
+    try {
+      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(state.saved));
+    } catch (e) {}
+  }
+  function mergeSavedFromRecs(recs) {
+    let changed = false;
+    (recs || []).forEach((r) => {
+      if (!r || !r.fb_key || r.feedback !== 'saved') return;
+      const idx = state.saved.findIndex((s) => s.fb_key === r.fb_key);
+      if (idx === -1) {
+        state.saved.push({ ...r, feedback: 'saved' });
+        changed = true;
+      } else {
+        state.saved[idx] = { ...state.saved[idx], ...r, feedback: 'saved' };
+        changed = true;
+      }
+    });
+    if (changed) persistSaved();
+  }
+
+  const state = { library: [], recommendations: [], saved: loadSavedFromStorage() };
+
+  const cleanSeriesName = (badge) => {
+    let s = String(badge || '').trim();
+    for (let i = 0; i < 3; i++) {
+      const next = s
+        .replace(/\s*#[\d.]+\s*$/, '')
+        .replace(/^Book\s+#?[\d.]+:\s*/i, '')
+        .replace(/^Next\s+in\s+Series\s*\((.+)\)$/i, '$1')
+        .trim();
+      if (next === s) break;
+      s = next;
+    }
+    return s;
+  };
+
+  function bindProwlarrButtons(grid, selector) {
+    if (!grid) return;
+    grid.querySelectorAll(selector).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const box = btn.closest('.abf-book')?.querySelector('.abf-prowlarr-results');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Searching Prowlarr...';
+        try {
+          const res = await apiFetch(`/api/prowlarr/search?query=${encodeURIComponent(btn.dataset.title || '')}`);
+          const data = await res.json();
+          if (!data.ok) { box.textContent = data.error || data.detail || 'Prowlarr search failed.'; return; }
+          if (!data.results?.length) { box.textContent = 'No audiobook releases found in Prowlarr.'; return; }
+          box.innerHTML = data.results.slice(0, 4).map((r) =>
+            `<div style="margin-top:4px;">• ${esc(r.title)} (${r.size_mb} MB, ${r.seeders} seeders, ${esc(r.indexer)}) ${r.download_url ? `<a href="${esc(r.download_url)}" target="_blank" rel="noopener" style="color:#38bdf8;">Get</a>` : ''}</div>`
+          ).join('');
+        } catch (e) {
+          box.textContent = 'Could not reach Prowlarr via backend.';
+        }
+      });
+    });
+  }
 
   const esc = (s) =>
     String(s || '')
@@ -91,6 +169,7 @@
   }
 
   function renderRecs(recs) {
+    stopAuditionPlaylist();
     document.getElementById('abfRecCount').textContent = recs.length;
     const grid = document.getElementById('abfRecGrid');
     if (!recs.length) {
@@ -126,8 +205,26 @@
             <div class="abf-badges">
               <span class="abf-badge match">${b.match_score}% Match</span>
               <span class="abf-badge ${povBadge(pov.percent)}">${pov.percent}% 1st-Person (${esc(pov.label)})</span>
+              ${b.dna_similarity_pct ? `<span class="abf-badge match">DNA ${b.dna_similarity_pct}%</span>` : ''}
+              ${b.ppr_score >= 50 ? `<span class="abf-badge match">KG ${b.ppr_score}%</span>` : ''}
+              ${b.svd_pct >= 65 ? `<span class="abf-badge match">SVD ${b.svd_pct}%</span>` : ''}
+              ${b.stylometry_pct >= 70 ? `<span class="abf-badge match">Prose ${b.stylometry_pct}%</span>` : ''}
+              ${(b.mood_tags || []).slice(0, 2).map((m) => `<span class="abf-badge pov-low">${esc(m)}</span>`).join('')}
+              ${b.lineage_badge ? `<span class="abf-badge pov-high">${esc(b.lineage_badge)}</span>` : ''}
+              ${b.triadic_badge ? `<span class="abf-badge pov-high">${esc(b.triadic_badge)}</span>` : ''}
+              ${b.bedtime_chapter_badge ? `<span class="abf-badge pov-low">${esc(b.bedtime_chapter_badge)}</span>` : ''}
+              ${b.outlier_badge ? `<span class="abf-badge pov-med">${esc(b.outlier_badge)}</span>` : ''}
+              ${b.bullseye_badge ? `<span class="abf-badge pov-high">${esc(b.bullseye_badge)}</span>` : ''}
+              ${b.purity_label ? `<span class="abf-badge ${b.purity_warnings && b.purity_warnings.length ? 'pov-med' : 'pov-high'}">${esc(b.purity_label)}</span>` : ''}
+              ${b.rrf_score >= 70 ? `<span class="abf-badge match">RRF ${b.rrf_score}%</span>` : ''}
+              ${b.lift_score >= 1.8 ? `<span class="abf-badge pov-high">Lift ${b.lift_score}x</span>` : ''}
+              ${(b.trope_tags || []).slice(0, 2).map((t) => `<span class="abf-badge pov-low">${esc(t)}</span>`).join('')}
               ${b.series_badge ? `<span class="abf-badge pov-low">${esc(b.series_badge)}</span>` : ''}
               ${b.box_set_badge ? `<span class="abf-badge pov-med">${esc(b.box_set_badge)}</span>` : ''}
+              ${b.completed_series_badge ? `<span class="abf-badge pov-high">${esc(b.completed_series_badge)}</span>` : ''}
+              ${b.prequel_note ? `<span class="abf-badge pov-low">${esc(b.prequel_note)}</span>` : ''}
+              ${b.breakout_badge ? `<span class="abf-badge pov-med">${esc(b.breakout_badge)}</span>` : ''}
+              ${b.free_included ? '<span class="abf-badge pov-high">Included / Instant</span>' : ''}
               ${b.download_ready ? '<span class="abf-badge pov-high">ABB Download Ready ✓</span>' : ''}
             </div>
             <div class="abf-quote-slot abf-meta" style="font-style:italic;color:#cbd5e1;${b.opening_quote ? '' : 'display:none;'}">${b.opening_quote ? `"${esc(b.opening_quote)}"` : ''}</div>
@@ -145,8 +242,9 @@
               <button type="button" class="btn btn-secondary abf-audio-pov" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Verify Audio POV</button>
               <button type="button" class="btn btn-secondary abf-voice-fp" data-narrator="${esc((b.narrators || [])[0] || '')}" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Voice Match</button>
               ${(b.narrators || [])[0] ? `<button type="button" class="btn btn-secondary abf-narrator-more" data-narrator="${esc((b.narrators || [])[0])}">More by Narrator</button><button type="button" class="btn btn-secondary abf-narrator-mute" data-narrator="${esc((b.narrators || [])[0])}">Mute Narrator</button>` : ''}
+              ${b.series_badge ? `<button type="button" class="btn btn-secondary abf-solve-series" data-series="${esc(cleanSeriesName(b.series_badge))}" data-author="${esc((b.authors || [])[0] || '')}">Solve Series</button>` : ''}
               <button type="button" class="btn btn-secondary abf-more" data-seed="${esc(`${(b.authors || [])[0] || ''} ${(b.narrators || [])[0] || ''} ${(b.genres || [])[0] || ''}`.trim())}">More Like This</button>
-              <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' ? 'Saved ✓' : 'Save'}</button>
+              <button type="button" class="btn btn-secondary abf-save" data-key="${esc(b.fb_key)}">${b.feedback === 'saved' || state.saved.some((s) => s.fb_key === b.fb_key) ? 'Saved ✓' : 'Save'}</button>
               <button type="button" class="btn btn-secondary abf-like" data-key="${esc(b.fb_key)}">${b.feedback === 'liked' ? 'Liked ★' : 'Like'}</button>
               <button type="button" class="btn btn-secondary abf-dismiss" data-key="${esc(b.fb_key)}">Dismiss</button>
             </div>
@@ -307,6 +405,31 @@
       });
     });
 
+    grid.querySelectorAll('.abf-solve-series').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const box = btn.closest('.abf-book')?.querySelector('.abf-prowlarr-results');
+        btn.disabled = true;
+        btn.textContent = 'Solving...';
+        try {
+          const seriesParam = cleanSeriesName(btn.dataset.series || '');
+          const r = await apiFetch(`/api/discovery/series-solver?series=${encodeURIComponent(seriesParam)}&author=${encodeURIComponent(btn.dataset.author || '')}`);
+          const d = await r.json();
+          if (d.ok && box) {
+            box.style.display = 'block';
+            box.innerHTML = `<div><strong>Series Availability:</strong> ${d.available_books}/${d.total_books} seeded (${d.completion_pct}%) &bull; <strong>${esc(d.binge_verdict || '')}</strong> (Retention ${d.retention_pct || 0}%, Slope ${d.quality_slope >= 0 ? '+' : ''}${d.quality_slope || 0}★) &bull; ${esc(d.cadence_health || '')} &bull; ${esc(d.finale_verdict || '')}</div>` +
+              (d.books || []).map((bk) => `<div>#${bk.seq} ${esc(bk.title)} (${bk.rating || '?'}★) — ${bk.download_ready ? 'Ready ✓' : 'Missing'}</div>`).join('');
+            btn.textContent = `${d.available_books}/${d.total_books} Seeded`;
+          } else {
+            btn.textContent = 'Solve Series';
+            btn.disabled = false;
+          }
+        } catch (e) {
+          btn.textContent = 'Solve Series';
+          btn.disabled = false;
+        }
+      });
+    });
+
     grid.querySelectorAll('.abf-more').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.seed) {
@@ -318,15 +441,18 @@
 
     grid.querySelectorAll('.abf-save').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await apiFetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: btn.dataset.key, status: 'saved' }),
-        });
+        try {
+          await apiFetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: btn.dataset.key, status: 'saved' }),
+          });
+        } catch (e) {}
         btn.textContent = 'Saved ✓';
         const book = state.recommendations.find((r) => r.fb_key === btn.dataset.key);
         if (book && !state.saved.some((s) => s.fb_key === book.fb_key)) {
           state.saved.push({ ...book, feedback: 'saved' });
+          persistSaved();
           renderSaved();
         }
       });
@@ -345,25 +471,7 @@
       });
     });
 
-    grid.querySelectorAll('.abf-prowlarr').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const box = btn.closest('.abf-book')?.querySelector('.abf-prowlarr-results');
-        if (!box) return;
-        box.style.display = 'block';
-        box.textContent = 'Searching Prowlarr...';
-        try {
-          const res = await apiFetch(`/api/prowlarr/search?query=${encodeURIComponent(btn.dataset.title)}`);
-          const data = await res.json();
-          if (!data.ok) { box.textContent = data.error || 'Prowlarr search failed.'; return; }
-          if (!data.results?.length) { box.textContent = 'No audiobook releases found in Prowlarr.'; return; }
-          box.innerHTML = data.results.slice(0, 4).map((r) =>
-            `<div style="margin-top:4px;">• ${esc(r.title)} (${r.size_mb} MB, ${r.seeders} seeders, ${esc(r.indexer)}) ${r.download_url ? `<a href="${esc(r.download_url)}" target="_blank" rel="noopener" style="color:#38bdf8;">Get</a>` : ''}</div>`
-          ).join('');
-        } catch (e) {
-          box.textContent = 'Could not reach Prowlarr via backend.';
-        }
-      });
-    });
+    bindProwlarrButtons(grid, '.abf-prowlarr');
 
     grid.querySelectorAll('.abf-dismiss').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -405,14 +513,25 @@
         <div class="abf-prowlarr-results abf-meta" style="display:none;padding-top:6px;"></div>
       </article>
     `).join('');
+    bindProwlarrButtons(grid, '.abf-prowlarr-saved');
     grid.querySelectorAll('.abf-unsave').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await apiFetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: btn.dataset.key, status: 'clear' }),
+        try {
+          await apiFetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: btn.dataset.key, status: 'clear' }),
+          });
+        } catch (e) {}
+        const key = btn.dataset.key;
+        state.saved = state.saved.filter((s) => s.fb_key !== key);
+        state.recommendations.forEach((r) => {
+          if (r && r.fb_key === key && r.feedback === 'saved') r.feedback = null;
         });
-        state.saved = state.saved.filter((s) => s.fb_key !== btn.dataset.key);
+        document.querySelectorAll('#abfRecGrid .abf-save').forEach((saveBtn) => {
+          if (saveBtn.dataset.key === key) saveBtn.textContent = 'Save';
+        });
+        persistSaved();
         renderSaved();
       });
     });
@@ -464,12 +583,15 @@
       renderPills(data.status);
       renderTaste(data.profile);
       renderLibrary(state.library, document.getElementById('abfLibFilter').value);
+      loadOwnedSequelAlerts();
     } catch (err) {
       document.getElementById('abfStatus').textContent =
         `Audiobook Finder backend unreachable at ${getApiBase()}. Ensure AudiobookFinder-Service is running on your PC.`;
     }
   }
 
+  let _minHours = 0;
+  let _maxHours = 0;
   let activeSearchSeq = 0;
   async function loadRecommendations() {
     const seq = ++activeSearchSeq;
@@ -480,6 +602,8 @@
     const maleNarratorOnly = document.getElementById('abfMaleNarratorOnly')?.checked ?? true;
     const downloadOnly = document.getElementById('abfDownloadOnly')?.checked ?? false;
     const hiddenGems = document.getElementById('abfHiddenGems')?.checked ?? false;
+    const completedSeries = document.getElementById('abfCompletedSeries')?.checked ?? false;
+    const breakoutDebut = document.getElementById('abfBreakoutDebut')?.checked ?? false;
     const seriesFilter = seriesOnly ? 'entry_or_next' : 'all';
     const excludeTropes = Array.from(document.querySelectorAll('.abf-excl:checked')).map((el) => el.value).join(',');
     const status = document.getElementById('abfStatus');
@@ -492,6 +616,10 @@
       male_narrator_only: maleNarratorOnly,
       verified_download_only: downloadOnly,
       hidden_gems: hiddenGems,
+      min_hours: _minHours,
+      max_hours: _maxHours,
+      completed_series_only: completedSeries,
+      breakout_debut: breakoutDebut,
       series_filter: seriesFilter,
       exclude_tropes: excludeTropes,
     };
@@ -505,7 +633,7 @@
         const fastData = await fastRes.json();
         if (seq !== activeSearchSeq) return;
         state.recommendations = fastData.recommendations || [];
-        state.saved = state.recommendations.filter((r) => r.feedback === 'saved');
+        mergeSavedFromRecs(state.recommendations);
         renderSaved();
         renderPills(fastData.source_status);
         renderTaste(fastData.profile);
@@ -523,13 +651,15 @@
       const data = await res.json();
       if (seq !== activeSearchSeq) return;
       state.recommendations = data.recommendations || [];
-      state.saved = state.recommendations.filter((r) => r.feedback === 'saved');
+      mergeSavedFromRecs(state.recommendations);
       renderSaved();
       renderPills(data.source_status);
       renderTaste(data.profile);
       status.textContent = `Evaluated ${data.total_candidates || 0} unseen titles across all sources: ${(data.queries_used || []).join(' | ')}`;
       renderRecs(state.recommendations);
+      renderNearMisses(data.near_misses || []);
       runBackgroundAudioPovCheck(state.recommendations);
+      runBackgroundVoiceMatchCheck(state.recommendations, data.profile);
     } catch (err) {
       if (seq === activeSearchSeq) {
         status.textContent = `Could not reach backend at ${getApiBase()}.`;
@@ -543,13 +673,18 @@
       tab.classList.add('active');
       const target = tab.dataset.tab;
       document.getElementById('abfRecsTab').classList.toggle('abf-panel-hidden', target !== 'recs');
+      document.getElementById('abfGoldTab')?.classList.toggle('abf-panel-hidden', target !== 'gold');
       document.getElementById('abfSavedTab').classList.toggle('abf-panel-hidden', target !== 'saved');
       document.getElementById('abfGapsTab').classList.toggle('abf-panel-hidden', target !== 'gaps');
       document.getElementById('abfRadarTab').classList.toggle('abf-panel-hidden', target !== 'radar');
       document.getElementById('abfNewTab').classList.toggle('abf-panel-hidden', target !== 'new');
+      document.getElementById('abfNearTab')?.classList.toggle('abf-panel-hidden', target !== 'near');
       document.getElementById('abfLibTab').classList.toggle('abf-panel-hidden', target !== 'library');
       if (target === 'new' && !document.getElementById('abfNewGrid')?.children.length) {
         loadNewReleases();
+      }
+      if (target === 'gold' && !document.getElementById('abfGoldGrid')?.children.length) {
+        loadGoldPicks();
       }
     });
   });
@@ -586,11 +721,80 @@
               badges.appendChild(sp);
             }
             const qSlot = card?.querySelector('.abf-quote-slot');
-            if (qSlot && r.transcript_snippet && !qSlot.textContent.trim()) {
+            const quoteText = r.best_hook_line || r.transcript_snippet;
+            if (qSlot && quoteText && !qSlot.textContent.trim()) {
               qSlot.style.display = 'block';
-              qSlot.textContent = `"${r.transcript_snippet}"`;
+              qSlot.textContent = `"${quoteText}"`;
             }
           }
+        });
+      });
+    } catch (e) {}
+  }
+
+  async function runBackgroundVoiceMatchCheck(recs, profile) {
+    const candidates = (recs || []).filter((r) => r.sample_url || r.asin).slice(0, 4);
+    if (!candidates.length) return;
+    const refNarr = ((profile || {}).top_narrators || [])[0]?.name || '';
+    try {
+      const res = await apiFetch('/api/voice-fingerprint/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ref_narrator: refNarr,
+          items: candidates.map((c) => ({
+            title: c.title,
+            author: (c.authors || [])[0] || '',
+            narrator: (c.narrators || [])[0] || '',
+            asin: c.asin || '',
+            sample_url: c.sample_url || '',
+          })),
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      (data.results || []).forEach((r) => {
+        if (!r.ok || !r.similarity_pct) return;
+        document.querySelectorAll('.abf-voice-fp').forEach((btn) => {
+          if (btn.dataset.title === r.title) {
+            btn.textContent = `Voice: ${r.similarity_pct}% Match`;
+            const badges = btn.closest('.abf-book')?.querySelector('.abf-badges');
+            if (badges && !badges.querySelector('.abf-voice-sim-badge')) {
+              const sp = document.createElement('span');
+              sp.className = 'abf-badge match abf-voice-sim-badge';
+              sp.textContent = `${r.similarity_pct}% Similar Voice`;
+              badges.appendChild(sp);
+            }
+          }
+        });
+      });
+    } catch (e) {}
+  }
+
+  async function loadOwnedSequelAlerts() {
+    const bar = document.getElementById('abfSequelBar');
+    if (!bar) return;
+    try {
+      const res = await apiFetch('/api/discovery/owned-sequels');
+      if (!res.ok) return;
+      const data = await res.json();
+      const seqs = data.sequels || [];
+      if (!seqs.length) return;
+      bar.style.display = 'block';
+      bar.innerHTML = `<div style="margin-bottom:4px;"><strong>New Sequels Ready for Owned Series (${seqs.length}):</strong></div>` +
+        seqs.slice(0, 3).map((s) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+          <span>• <strong>${esc(s.title)}</strong> (${esc(s.series)} #${s.seq}) ${s.download_ready ? '— ABB Ready ✓' : ''}</span>
+          <button type="button" class="btn btn-primary abf-seq-abb" data-title="${esc(s.title)}" data-author="${esc(s.author || '')}" style="padding:2px 10px;font-size:0.74rem;">1-Click Grab</button>
+        </div>`).join('');
+      bar.querySelectorAll('.abf-seq-abb').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true; btn.textContent = 'Grabbing...';
+          try {
+            const r = await apiFetch('/api/audiobay/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }) });
+            const d = await r.json();
+            btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+            if (d.ok) refreshDownloadBar(true); else btn.disabled = false;
+          } catch (e) { btn.disabled = false; btn.textContent = '1-Click Grab'; }
         });
       });
     } catch (e) {}
@@ -701,7 +905,8 @@
     runTopAction('abfBtnSundayCrate', 'Building...', 'Saved ✓', '/api/concierge/sunday-crate', 'POST', (data) => {
       const picks = data.picks || [];
       if (picks.length) {
-        picks.forEach((p) => { if (!state.saved.some((s) => s.fb_key === p.fb_key)) state.saved.push(p); });
+        picks.forEach((p) => { if (p && p.fb_key && !state.saved.some((s) => s.fb_key === p.fb_key)) state.saved.push({ ...p, feedback: 'saved' }); });
+        persistSaved();
         renderSaved();
       }
       return `Sunday Crate saved ${picks.length} picks to Wishlist${data.ntfy_sent ? ' and sent ntfy digest!' : '.'}`;
@@ -798,10 +1003,34 @@
           </div>
           <div class="abf-actions">
             ${it.audible_url ? `<a class="btn btn-secondary" href="${esc(it.audible_url)}" target="_blank" rel="noopener">Audible</a>` : ''}
-            ${it.days_until <= 0 ? `<button type="button" class="btn btn-primary abf-radar-dl" data-title="${esc(it.title)}" data-author="${esc((it.authors || [])[0] || '')}">1-Click ABB</button>` : ''}
+            ${it.days_until <= 0 ? `<button type="button" class="btn btn-primary abf-radar-dl" data-title="${esc(it.title)}" data-author="${esc((it.authors || [])[0] || it.author || '')}">1-Click ABB</button>` : ''}
           </div>
         </article>
       `).join('');
+      rGrid.querySelectorAll('.abf-radar-dl').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Grabbing...';
+          try {
+            const r = await apiFetch('/api/audiobay/download', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }),
+            });
+            const d = await r.json();
+            btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+            if (d.ok) {
+              refreshDownloadBar(true);
+            } else {
+              btn.title = d.error || d.detail || 'Failed';
+              btn.disabled = false;
+            }
+          } catch (e) {
+            btn.disabled = false;
+            btn.textContent = '1-Click ABB';
+          }
+        });
+      });
     } catch (e) {
       rStatus.textContent = 'Release Radar check failed.';
     }
@@ -908,10 +1137,15 @@
     }
   });
 
-  document.getElementById('abfBtnSaveApi').addEventListener('click', async () => {
-    const val = document.getElementById('abfApiBase').value.trim();
-    if (val) localStorage.setItem(API_STORAGE_KEY, val);
-    modal.close();
+  document.getElementById('abfBtnSaveApi')?.addEventListener('click', async () => {
+    const val = (document.getElementById('abfApiBase')?.value || '').trim();
+    resolvedApiBase = null;
+    try {
+      if (val) localStorage.setItem(API_STORAGE_KEY, val);
+      else localStorage.removeItem(API_STORAGE_KEY);
+    } catch (e) {}
+    if (modal && typeof modal.close === 'function') modal.close();
+    else if (modal) modal.removeAttribute('open');
     await loadLibrary();
     await loadRecommendations();
   });
@@ -978,7 +1212,278 @@
       if (status) status.textContent = `Failed to load new releases: ${e.message}`;
     }
   }
+  document.querySelectorAll('.abf-dur-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.abf-dur-chip').forEach((c) => {
+        c.style.borderColor = '';
+        c.style.color = '';
+      });
+      btn.style.borderColor = '#38bdf8';
+      btn.style.color = '#38bdf8';
+      _minHours = parseFloat(btn.dataset.min || '0') || 0;
+      _maxHours = parseFloat(btn.dataset.max || '0') || 0;
+      document.querySelector('.abf-tab[data-tab="recs"]')?.click();
+      loadRecommendations();
+    });
+  });
+
+  document.querySelectorAll('.abf-preset').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('abfMood').value = btn.dataset.mood || '';
+      const strictEl = document.getElementById('abfStrictPov');
+      if (strictEl) strictEl.checked = btn.dataset.strict === '1';
+      const gemsEl = document.getElementById('abfHiddenGems');
+      if (gemsEl) gemsEl.checked = btn.dataset.gems === '1';
+      document.querySelector('.abf-tab[data-tab="recs"]')?.click();
+      loadRecommendations();
+    });
+  });
+
+  function renderNearMisses(items) {
+    const cnt = document.getElementById('abfNearCount');
+    const grid = document.getElementById('abfNearGrid');
+    if (cnt) cnt.textContent = (items || []).length;
+    if (!grid) return;
+    grid.innerHTML = (items || []).map((b) => `
+      <article class="abf-book">
+        <h3>${esc(b.title)}</h3>
+        <div class="abf-meta">${esc((b.authors || []).join(', '))}${b.narrators?.length ? ` • ${esc(b.narrators.join(', '))}` : ''}</div>
+        <div class="abf-badges">
+          <span class="abf-badge pov-low">${b.pov_pct || 0}% Text POV</span>
+          <span class="abf-badge pov-med">${esc(b.reject_reason || 'Filtered')}</span>
+        </div>
+        ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
+        <div class="abf-actions">
+          <button type="button" class="btn btn-secondary abf-near-pov" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}" data-asin="${esc(b.asin || '')}" data-sample="${esc(b.sample_url || '')}">Verify Audio POV</button>
+          <button type="button" class="btn btn-primary abf-near-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
+        </div>
+      </article>
+    `).join('') || '<div class="abf-meta">No filtered near-misses in the current search.</div>';
+    grid.querySelectorAll('.abf-near-pov').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Listening...';
+        try {
+          const r = await apiFetch('/api/audio-pov/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '', asin: btn.dataset.asin || '', sample_url: btn.dataset.sample || '' }) });
+          const d = await r.json();
+          if (d.ok) {
+            btn.textContent = d.confirmed_first_person ? 'Audio: 1st-Person ✓' : 'Audio: 3rd/Other';
+          } else {
+            btn.textContent = 'No Sample';
+            btn.disabled = false;
+          }
+        } catch (e) { btn.disabled = false; btn.textContent = 'Verify Audio POV'; }
+      });
+    });
+    grid.querySelectorAll('.abf-near-abb').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Grabbing...';
+        try {
+          const r = await apiFetch('/api/audiobay/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }) });
+          const d = await r.json();
+          btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+          if (d.ok) refreshDownloadBar(true); else btn.disabled = false;
+        } catch (e) { btn.disabled = false; btn.textContent = '1-Click ABB'; }
+      });
+    });
+  }
+
+  let _auditionQueue = [];
+  let _auditionIdx = -1;
+  let _auditionGen = 0;
+  function stopAuditionPlaylist() {
+    _auditionGen++;
+    _auditionQueue.forEach((a) => { try { a.pause(); a.onended = null; } catch (e) {} });
+    _auditionQueue = [];
+    _auditionIdx = -1;
+    document.querySelectorAll('#abfRecGrid audio').forEach((a) => {
+      try { if (!a.paused) a.pause(); a.onended = null; } catch (e) {}
+    });
+    const btn = document.getElementById('abfBtnAuditionTop5');
+    if (btn) btn.textContent = '▶ Audition Top 5';
+  }
+  document.getElementById('abfBtnAuditionTop5')?.addEventListener('click', () => {
+    if (_auditionIdx >= 0) {
+      stopAuditionPlaylist();
+      return;
+    }
+    const audios = Array.from(document.querySelectorAll('#abfRecGrid .abf-book audio[src]')).slice(0, 5);
+    if (!audios.length) {
+      showTopBanner('No Audible voice samples available in current results.');
+      return;
+    }
+    const gen = ++_auditionGen;
+    _auditionQueue = audios;
+    const btn = document.getElementById('abfBtnAuditionTop5');
+    const playAt = (idx) => {
+      if (gen !== _auditionGen) return;
+      if (idx >= _auditionQueue.length) {
+        stopAuditionPlaylist();
+        return;
+      }
+      _auditionIdx = idx;
+      const a = _auditionQueue[idx];
+      const title = a.closest('.abf-book')?.querySelector('h3')?.textContent || `Sample ${idx + 1}`;
+      if (btn) btn.textContent = `⏹ Stop (${idx + 1}/${_auditionQueue.length})`;
+      showTopBanner(`Auditioning [${idx + 1}/${_auditionQueue.length}]: ${title}`);
+      a.onended = () => { if (gen === _auditionGen) playAt(idx + 1); };
+      a.play().catch(() => { if (gen === _auditionGen) playAt(idx + 1); });
+    };
+    playAt(0);
+  });
+
+  async function loadGoldPicks() {
+    const st = document.getElementById('abfGoldStatus');
+    const grid = document.getElementById('abfGoldGrid');
+    try {
+      const res = await apiFetch('/api/discovery/gold');
+      const data = await res.json();
+      const picks = data.picks || [];
+      document.getElementById('abfGoldCount').textContent = picks.length;
+      if (st && data.generated_at) st.textContent = `Gold Picks: ${picks.length} verified (updated ${data.generated_at.slice(0, 16).replace('T', ' ')} UTC)`;
+      if (!grid) return;
+      grid.innerHTML = picks.map((b) => `
+        <article class="abf-book">
+          <div class="abf-book-top">
+            ${b.cover_url ? `<img class="abf-cover" src="${esc(b.cover_url)}" alt="" loading="lazy" />` : '<div class="abf-cover"></div>'}
+            <div>
+              <h3>${esc(b.title)}</h3>
+              <div class="abf-meta">${esc((b.authors || []).join(', '))}${b.narrators?.length ? ` • ${esc(b.narrators.join(', '))}` : ''}</div>
+            </div>
+          </div>
+          <div class="abf-badges">
+            <span class="abf-badge match">Gold ${b.gold_score || b.match_score}%</span>
+            ${b.audio_pov_verified ? '<span class="abf-badge pov-high">Audio-Verified 1st-Person ✓</span>' : ''}
+            ${b.acoustic_gender === 'male' ? `<span class="abf-badge pov-high">Acoustic Male (~${b.median_f0_hz} Hz)</span>` : ''}
+            ${b.dna_similarity_pct ? `<span class="abf-badge match">DNA ${b.dna_similarity_pct}%</span>` : ''}
+            ${b.download_ready ? '<span class="abf-badge pov-high">ABB Ready ✓</span>' : ''}
+          </div>
+          ${b.opening_quote ? `<div class="abf-meta" style="font-style:italic;color:#cbd5e1;">"${esc(b.opening_quote)}"</div>` : ''}
+          ${b.sample_url ? `<audio controls preload="none" src="${esc(b.sample_url)}" style="width:100%;height:32px;"></audio>` : ''}
+          <div class="abf-actions">
+            <button type="button" class="btn btn-primary abf-gold-abb" data-title="${esc(b.title)}" data-author="${esc((b.authors || [])[0] || '')}">1-Click ABB</button>
+          </div>
+        </article>
+      `).join('') || '<div class="abf-meta">No Gold Picks cached yet. Click "Run Deep Gold Pipeline" to generate your verified list.</div>';
+      grid.querySelectorAll('.abf-gold-abb').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true; btn.textContent = 'Grabbing...';
+          try {
+            const r = await apiFetch('/api/audiobay/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }) });
+            const d = await r.json();
+            btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+            if (d.ok) refreshDownloadBar(true); else btn.disabled = false;
+          } catch (e) { btn.disabled = false; btn.textContent = '1-Click ABB'; }
+        });
+      });
+    } catch (e) {}
+  }
+
+  document.getElementById('abfBtnRunGold')?.addEventListener('click', async () => {
+    const btn = document.getElementById('abfBtnRunGold');
+    const st = document.getElementById('abfGoldStatus');
+    btn.disabled = true; btn.textContent = 'Running Pipeline...';
+    if (st) st.textContent = 'Running 3-hop graph + Whisper POV + Acoustic F0 + Narrative DNA + ABB checks...';
+    try {
+      await apiFetch('/api/discovery/gold/run', { method: 'POST' });
+      await loadGoldPicks();
+    } catch (e) {
+      if (st) st.textContent = `Gold Pipeline error: ${e.message}`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run Deep Gold Pipeline';
+    }
+  });
+
   document.getElementById('abfBtnLoadNew')?.addEventListener('click', loadNewReleases);
+
+  document.getElementById('abfBtnScanSpinoffs')?.addEventListener('click', async () => {
+    const st = document.getElementById('abfGapsStatus');
+    const grid = document.getElementById('abfGapsGrid');
+    if (st) st.textContent = 'Scanning favorite authors for universe spin-offs & prequels...';
+    try {
+      const res = await apiFetch('/api/discovery/spinoffs');
+      const data = await res.json();
+      const items = data.spinoffs || [];
+      if (st) st.textContent = `Found ${items.length} unseen Book #1 spin-off series.`;
+      if (!grid) return;
+      grid.innerHTML = items.map((s) => `
+        <article class="abf-book">
+          <h3>${esc(s.title)}</h3>
+          <div class="abf-meta">${esc(s.author)} • Series: ${esc(s.series)}${s.narrator ? ` • ${esc(s.narrator)}` : ''}</div>
+          <div class="abf-actions">
+            <button type="button" class="btn btn-primary abf-spin-abb" data-title="${esc(s.title)}" data-author="${esc(s.author || '')}">1-Click ABB</button>
+          </div>
+        </article>
+      `).join('') || '<div class="abf-meta">No unseen spin-offs found for top authors.</div>';
+      grid.querySelectorAll('.abf-spin-abb').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true; btn.textContent = 'Grabbing...';
+          try {
+            const r = await apiFetch('/api/audiobay/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: btn.dataset.title, author: btn.dataset.author || '' }) });
+            const d = await r.json();
+            btn.textContent = d.ok ? 'Queued ✓' : 'Not Found';
+            if (d.ok) refreshDownloadBar(true); else btn.disabled = false;
+          } catch (e) { btn.disabled = false; btn.textContent = '1-Click ABB'; }
+        });
+      });
+    } catch (e) {
+      if (st) st.textContent = `Spin-off scan failed: ${e.message}`;
+    }
+  });
+
+  document.getElementById('abfBtnReverseSearch')?.addEventListener('click', async () => {
+    const seq = ++activeSearchSeq;
+    const btn = document.getElementById('abfBtnReverseSearch');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Scanning Prowlarr...';
+    const q = document.getElementById('abfMood')?.value?.trim() || 'litrpg';
+    try {
+      const res = await apiFetch(`/api/discovery/reverse?query=${encodeURIComponent(q)}`);
+      if (seq !== activeSearchSeq) return;
+      const data = await res.json();
+      if (seq !== activeSearchSeq) return;
+      if (data.ok && data.items) {
+        state.recommendations = data.items;
+        mergeSavedFromRecs(state.recommendations);
+        renderSaved();
+        document.querySelector('.abf-tab[data-tab="recs"]')?.click();
+        renderRecs(state.recommendations);
+        document.getElementById('abfStatus').textContent = `Reverse Discovery ("${q}"): ${data.items.length} seeded Prowlarr matches enriched with Audible POV.`;
+      } else {
+        showTopBanner(data.error || 'Reverse discovery failed.');
+      }
+    } catch (e) {
+      if (seq === activeSearchSeq) {
+        showTopBanner(`Reverse discovery failed: ${e.message}`);
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  document.getElementById('abfBtnPinSearch')?.addEventListener('click', async () => {
+    const mood = document.getElementById('abfMood')?.value?.trim();
+    if (!mood) {
+      showTopBanner('Enter a mood or genre (e.g. litrpg) before pinning an alert.');
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/discovery/pin-preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mood,
+          strict_pov: document.getElementById('abfStrictPov')?.checked ?? true,
+          hidden_gems: document.getElementById('abfHiddenGems')?.checked ?? false,
+        }),
+      });
+      const data = await res.json();
+      showTopBanner(data.ok ? `Pinned "${mood}" for nightly ntfy alerts (${(data.pinned_presets || []).length} total pinned).` : (data.error || 'Pin failed.'));
+    } catch (e) {
+      showTopBanner(`Pin failed: ${e.message}`);
+    }
+  });
 
   document.getElementById('abfBtnPullGoodreads')?.addEventListener('click', async () => {
     const btn = document.getElementById('abfBtnPullGoodreads');
@@ -998,6 +1503,7 @@
     }
   });
 
+  renderSaved();
   loadLibrary();
   loadRecommendations();
   refreshDownloadBar(false);

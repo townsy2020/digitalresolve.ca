@@ -37,11 +37,13 @@
     'sync-qnap-backups': { from: 'qnap-iscsi-nuc', to: 'qnap-iscsi-desktop', color: '#10b981', dy: 0, shortLabel: 'QNAP LUN Mirror' },
     'cloud-daily': { from: 'nuc-c', to: 'onedrive-vault', color: '#10b981', dy: -14, dy2: -6, shortLabel: 'Cloud Daily Backup' },
     'dr-nightly': { from: 'nuc-c', to: 'onedrive-vault', color: '#10b981', dy: -2, dy2: 10, shortLabel: 'Nightly DR Sync' },
-    'ssd-guard': { from: 'nuc-c', to: 'nuc-qbit', color: '#f59e0b', dy: 0, shortLabel: 'NVMe 20% Space Guard' }
+    'ssd-guard': { from: 'nuc-c', to: 'nuc-qbit', color: '#f59e0b', dy: 8, arcOffset: 28, shortLabel: 'NVMe 20% Space Guard' },
+    'nvme-hot-to-warm': { from: 'nuc-c', to: 'nuc-d', color: '#a855f7', dy: -8, arcOffset: 16, shortLabel: 'NVMe Hot->Warm' }
   };
 
   const PIPELINE_FALLBACKS = {
-    'tier-coldstorage': { id: 'tier-coldstorage', name: 'Media Cold-Storage Tiering', category: 'media', sourceTier: 'nuc_hot', targetTier: 'qnap_smb', scriptPath: 'C:\\ProgramData\\StreamHub\\Tier-ColdStorage.ps1', schedule: 'Every 2 hours', description: 'Offloads completed qBittorrent media packages from NUC D: 2 TB SATA Hybrid HDD to QNAP SMB cold archive whenever NUC D: drops below 30% free.', triggerAction: 'run-tier-coldstorage' },
+    'tier-coldstorage': { id: 'tier-coldstorage', name: 'Media Cold-Storage Tiering', category: 'media', sourceTier: 'nuc_hot', targetTier: 'qnap_smb', scriptPath: 'C:\\ProgramData\\StreamHub\\Tier-ColdStorage.ps1', schedule: 'Every 30 min', description: 'Offloads completed qBittorrent media packages from NUC D: 2 TB SATA Hybrid HDD to QNAP SMB cold archive whenever NUC D: drops below 30% free.', triggerAction: 'run-tier-coldstorage' },
+    'nvme-hot-to-warm': { id: 'nvme-hot-to-warm', name: 'NVMe Hot-to-Warm Staging', category: 'media', sourceTier: 'nuc_hot', targetTier: 'nuc_hot', scriptPath: 'C:\\ProgramData\\qBittorrent-Automation\\Move-NvmeHotToWarm.ps1', schedule: 'Every 30 min', description: 'Moves completed media from NUC C: NVMe hot staging onto NUC D: 2 TB SATA Hybrid HDD warm library to preserve NVMe headroom.', triggerAction: 'run-nvme-hot-to-warm' },
     'audible-sync': { id: 'audible-sync', name: 'Audible Library Sync', category: 'media', sourceTier: 'audible_cloud', targetTier: 'qnap_smb', scriptPath: 'C:\\ProgramData\\qBittorrent-Automation\\sync_audible.py', schedule: 'Daily 05:00', description: 'Downloads new Audible audiobooks & vouchers directly into QNAP SMB cold storage.', triggerAction: 'run-audible-sync' },
     'audiobook-ingest': { id: 'audiobook-ingest', name: 'Audiobook Sort & Ingest', category: 'media', sourceTier: 'nuc_hot', targetTier: 'qnap_smb', scriptPath: 'C:\\ProgramData\\qBittorrent-Automation\\sort_and_ingest_audiobooks.py', schedule: 'Post-Sync', description: 'Organizes ingested audiobooks into QNAP SMB Progression Fantasy library and triggers Audiobookshelf scan.', triggerAction: 'run-audiobook-ingest' },
     'postprocess-torrent': { id: 'postprocess-torrent', name: 'qBittorrent Post-Process Hook', category: 'media', sourceTier: 'nuc_hot', targetTier: 'nuc_hot', scriptPath: 'C:\\ProgramData\\qBittorrent-Automation\\PostProcess-Torrent.ps1', schedule: 'On Completion', description: 'Extracts 7z/RAR/ZIP archives and stages completed torrent media into NUC D: hot library.', triggerAction: '' },
@@ -831,10 +833,10 @@
 
       if (sameCol) {
         x1 = r1.right - stageRect.left;
-        y1 = r1.top - stageRect.top + r1.height * 0.5;
+        y1 = r1.top - stageRect.top + r1.height * 0.5 + (cfg.dy || 0);
         x2 = r2.right - stageRect.left;
-        y2 = r2.top - stageRect.top + r2.height * 0.5;
-        const arcX = Math.max(x1, x2) + 22;
+        y2 = r2.top - stageRect.top + r2.height * 0.5 + (cfg.dy2 !== undefined ? cfg.dy2 : 0);
+        const arcX = Math.max(x1, x2) + (cfg.arcOffset || 22);
         dStr = `M ${x1} ${y1} C ${arcX} ${y1}, ${arcX} ${y2}, ${x2} ${y2}`;
       } else {
         const goRight = r2.left > r1.left;

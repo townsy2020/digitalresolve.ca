@@ -1,0 +1,313 @@
+/* ==========================================================================
+ * NUC Storage Intelligence, Symlink Self-Healer & Space Reclaimer (Isolated)
+ * Consumes /api/storage/intelligence & POST /api/storage/heal-symlinks
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var CONTAINER_ID = 'storage-intelligence-panel';
+  var REFRESH_MS = 120000;
+  var pollTimer = null;
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtRel(iso) {
+    if (!iso) return 'Unknown';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return 'Unknown';
+    var mins = Math.round((Date.now() - d.getTime()) / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + 'm ago';
+    var hrs = Math.floor(mins / 60);
+    if (hrs < 48) return hrs + 'h ' + (mins % 60) + 'm ago';
+    return Math.floor(hrs / 24) + 'd ago';
+  }
+
+  function getApiBases() {
+    var bases = [];
+    var host = (window.location && window.location.hostname) || '';
+    var isLocal = (host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host));
+    if (isLocal) {
+      bases.push('http://127.0.0.1:8082');
+    }
+    if (typeof window.API_BASE === 'string' && window.API_BASE) {
+      var b = window.API_BASE.replace(/\/$/, '');
+      if (bases.indexOf(b) === -1) bases.push(b);
+    }
+    if (bases.indexOf('https://wake.digitalresolve.ca') === -1) {
+      bases.push('https://wake.digitalresolve.ca');
+    }
+    return bases;
+  }
+
+  async function fetchIntel() {
+    var bases = getApiBases();
+    var lastErr = null;
+    for (var i = 0; i < bases.length; i++) {
+      var url = bases[i] + '/api/storage/intelligence';
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
+      try {
+        var opts = { method: 'GET', cache: 'no-store' };
+        if (ctrl) opts.signal = ctrl.signal;
+        if (/^https:\/\//i.test(url)) opts.credentials = 'include';
+        var res = await fetch(url, opts);
+        if (tid) clearTimeout(tid);
+        if (!res.ok) {
+          lastErr = 'HTTP ' + res.status;
+          continue;
+        }
+        var ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.indexOf('application/json') === -1) {
+          lastErr = 'SSO Auth Required';
+          continue;
+        }
+        var data = await res.json();
+        if (data && typeof data === 'object' && data.symlinkHealth) {
+          return { ok: true, data: data, base: bases[i] };
+        }
+        lastErr = 'Invalid payload';
+      } catch (err) {
+        if (tid) clearTimeout(tid);
+        lastErr = err && err.message ? err.message : 'Network error';
+      }
+    }
+    return { ok: false, error: lastErr || 'Unavailable' };
+  }
+
+  async function triggerHealScan(btn) {
+    if (!btn) return;
+    btn.disabled = true;
+    var origText = btn.textContent;
+    btn.textContent = 'Starting Heal Scan...';
+    var bases = getApiBases();
+    var headers = { 'Content-Type': 'application/json' };
+    if (typeof window.getAdminAuthHeaders === 'function') {
+      try {
+        var authH = window.getAdminAuthHeaders();
+        if (authH && typeof authH === 'object') {
+          Object.keys(authH).forEach(function (k) { headers[k] = authH[k]; });
+        }
+      } catch (_e) {}
+    }
+    var ok = false;
+    var msg = 'Unable to trigger heal scan (SSO or LAN required).';
+    for (var i = 0; i < bases.length; i++) {
+      var url = bases[i] + '/api/storage/heal-symlinks';
+      try {
+        var opts = { method: 'POST', headers: headers, body: '{}' };
+        if (/^https:\/\//i.test(url)) opts.credentials = 'include';
+        var res = await fetch(url, opts);
+        var j = await res.json().catch(function () { return null; });
+        if (res.ok && j && j.status === 'success') {
+          ok = true;
+          msg = j.message || 'Storage Intelligence & symlink self-heal triggered on NUC.';
+          break;
+        } else if (j && j.message) {
+          msg = j.message;
+        }
+      } catch (_err) {}
+    }
+    if (typeof window.showToast === 'function') {
+      window.showToast(msg, ok ? 'success' : 'error');
+    }
+    btn.textContent = ok ? 'Scan Running on NUC...' : origText;
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }, 6000);
+  }
+
+  function renderIntel(d) {
+    var root = document.getElementById(CONTAINER_ID);
+    if (!root) return;
+
+    var sym = d.symlinkHealth || {};
+    var dup = d.duplicates || {};
+    var rec = d.reclaimCandidates || {};
+    var orp = d.orphans || {};
+    var cats = Array.isArray(d.categories) ? d.categories : [];
+    var drives = Array.isArray(d.drives) ? d.drives : [];
+    var topRec = Array.isArray(rec.items) ? rec.items.slice(0, 8) : [];
+    var topDup = Array.isArray(dup.items) ? dup.items.slice(0, 6) : [];
+    var brokenList = Array.isArray(sym.brokenSample) ? sym.brokenSample.slice(0, 8) : [];
+
+    var eDrive = null;
+    for (var di = 0; di < drives.length; di++) {
+      if (String(drives[di].drive || '').toUpperCase().indexOf('E') === 0) {
+        eDrive = drives[di];
+        break;
+      }
+    }
+    var ePct = eDrive ? Number(eDrive.usedPct || 0) : 0;
+    var eFree = eDrive ? Number(eDrive.freeGB || 0) : 0;
+
+    var catRowsHtml = '';
+    for (var ci = 0; ci < cats.length; ci++) {
+      var c = cats[ci];
+      catRowsHtml +=
+        '<div style="display:grid;grid-template-columns:110px 85px 85px 1fr;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.05);font-size:0.76rem;">' +
+        '<span style="color:#f1f5f9;font-weight:600;">' + escapeHtml(c.name) + '</span>' +
+        '<span style="color:#38bdf8;">' + Number(c.onEGB || 0).toFixed(1) + ' GB (E:)</span>' +
+        '<span style="color:#94a3b8;">' + Number(c.logicalGB || 0).toFixed(0) + ' GB all</span>' +
+        '<span style="color:#64748b;text-align:right;">' + Number(c.fileCount || 0).toLocaleString() + ' files</span>' +
+        '</div>';
+    }
+
+    var recRowsHtml = '';
+    if (topRec.length === 0) {
+      recRowsHtml = '<tr><td colspan="5" style="padding:10px;color:#6ee7b7;text-align:center;">No oversized remux/H.264 bloat candidates detected.</td></tr>';
+    } else {
+      for (var ri = 0; ri < topRec.length; ri++) {
+        var r = topRec[ri];
+        recRowsHtml +=
+          '<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">' +
+          '<td style="padding:6px 8px;color:#f1f5f9;font-weight:500;">' + escapeHtml(r.title) + '</td>' +
+          '<td style="padding:6px 8px;color:#94a3b8;">' + escapeHtml((r.codec || '') + ' ' + (r.resolution || '')) + '</td>' +
+          '<td style="padding:6px 8px;color:#cbd5e1;font-family:var(--font-mono,monospace);">' + Number(r.sizeGB || 0).toFixed(1) + ' GB</td>' +
+          '<td style="padding:6px 8px;color:#6ee7b7;font-weight:700;font-family:var(--font-mono,monospace);">~' + Number(r.reclaimableGB || 0).toFixed(1) + ' GB</td>' +
+          '<td style="padding:6px 8px;color:#38bdf8;">' + escapeHtml(r.tier || '--') + '</td>' +
+          '</tr>';
+      }
+    }
+
+    var dupHtml = '';
+    if (topDup.length === 0) {
+      dupHtml = '<div style="font-size:0.76rem;color:#6ee7b7;padding:8px;">No duplicate media groups detected.</div>';
+    } else {
+      for (var dpi = 0; dpi < topDup.length; dpi++) {
+        var dp = topDup[dpi];
+        dupHtml +=
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.05);font-size:0.75rem;">' +
+          '<span style="color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(dp.title) + (dp.episodeKey ? ' ' + escapeHtml(dp.episodeKey) : '') + ' (' + Number(dp.copies || 2) + '&times;)</span>' +
+          '<span style="color:#fcd34d;flex-shrink:0;font-family:var(--font-mono,monospace);">-' + Number(dp.reclaimableGB || 0).toFixed(2) + ' GB</span>' +
+          '</div>';
+      }
+    }
+
+    var brokenHtml = '';
+    if (Number(sym.broken || 0) === 0) {
+      brokenHtml = '<div style="font-size:0.76rem;color:#6ee7b7;padding:8px;">All ' + Number(sym.total || 0).toLocaleString() + ' media symlinks are valid.</div>';
+    } else {
+      for (var bi = 0; bi < brokenList.length; bi++) {
+        var bk = brokenList[bi];
+        brokenHtml +=
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.22);font-size:0.73rem;">' +
+          '<span style="color:#fecaca;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(bk.title || bk.link) + '</span>' +
+          '<span style="color:#fca5a5;flex-shrink:0;">' + escapeHtml(bk.category || 'Media') + '</span>' +
+          '</div>';
+      }
+      if (Number(sym.adultBrokenCount || 0) > 0) {
+        brokenHtml += '<div style="font-size:0.71rem;color:#94a3b8;padding:4px 6px;">+ ' + Number(sym.adultBrokenCount) + ' redacted private-library broken links</div>';
+      }
+    }
+
+    root.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">' +
+        '<div>' +
+          '<h2 class="storage-panel-title" style="margin:0;">Storage Intelligence, Symlink Self-Healer &amp; Space Reclaimer</h2>' +
+          '<div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Automated NUC E: capacity audit, duplicate &amp; codec reclaim analysis &bull; Updated ' + escapeHtml(fmtRel(d.generatedAt)) + ' (' + Number(d.scanDurationSec || 0).toFixed(1) + 's scan)</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary" id="btn-intel-refresh" style="font-size:0.76rem;padding:6px 12px;">Refresh Report</button>' +
+          '<button type="button" class="btn btn-primary" id="btn-intel-heal" style="font-size:0.76rem;padding:6px 14px;">Run Symlink Self-Heal</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px;">' +
+        '<div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;">' +
+          '<div style="font-size:0.69rem;color:#94a3b8;text-transform:uppercase;">NUC E: Cold iSCSI</div>' +
+          '<div style="font-size:1.2rem;font-weight:700;color:' + (ePct >= 85 ? '#fbbf24' : '#6ee7b7') + ';margin-top:4px;">' + ePct.toFixed(1) + '% Used</div>' +
+          '<div style="font-size:0.72rem;color:#94a3b8;">' + eFree.toFixed(1) + ' GB free headroom</div>' +
+        '</div>' +
+        '<div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;">' +
+          '<div style="font-size:0.69rem;color:#94a3b8;text-transform:uppercase;">Symlink Health</div>' +
+          '<div style="font-size:1.2rem;font-weight:700;color:#6ee7b7;margin-top:4px;">' + Number(sym.healthPct || 0).toFixed(2) + '%</div>' +
+          '<div style="font-size:0.72rem;color:#94a3b8;">' + Number(sym.valid || 0).toLocaleString() + '/' + Number(sym.total || 0).toLocaleString() + ' valid &bull; ' + Number(sym.broken || 0) + ' broken</div>' +
+        '</div>' +
+        '<div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;">' +
+          '<div style="font-size:0.69rem;color:#94a3b8;text-transform:uppercase;">Codec Reclaim Potential</div>' +
+          '<div style="font-size:1.2rem;font-weight:700;color:#38bdf8;margin-top:4px;">' + Number(rec.estimatedReclaimableGB || 0).toFixed(1) + ' GB</div>' +
+          '<div style="font-size:0.72rem;color:#94a3b8;">' + Number(rec.candidateCount || 0) + ' bloated items (' + Number(rec.onEReclaimableGB || 0).toFixed(1) + ' GB on E:)</div>' +
+        '</div>' +
+        '<div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;">' +
+          '<div style="font-size:0.69rem;color:#94a3b8;text-transform:uppercase;">Duplicates &amp; Orphans</div>' +
+          '<div style="font-size:1.2rem;font-weight:700;color:#c084fc;margin-top:4px;">' + (Number(dup.reclaimableGB || 0) + Number(orp.totalGB || 0)).toFixed(1) + ' GB</div>' +
+          '<div style="font-size:0.72rem;color:#94a3b8;">' + Number(dup.groupCount || 0) + ' dup groups &bull; ' + Number(orp.count || 0) + ' D: orphans</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="margin-bottom:16px;">' +
+        '<div style="font-size:0.78rem;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Top Space Reclaim Candidates (Remux / High-Bitrate H.264 &rarr; H.265 Estimate)</div>' +
+        '<div style="overflow-x:auto;border:1px solid rgba(255,255,255,0.07);border-radius:8px;">' +
+          '<table style="width:100%;border-collapse:collapse;font-size:0.76rem;text-align:left;">' +
+            '<thead><tr style="background:rgba(15,23,42,0.85);color:#94a3b8;border-bottom:1px solid rgba(255,255,255,0.08);">' +
+              '<th style="padding:7px 8px;">Title</th><th style="padding:7px 8px;">Format</th><th style="padding:7px 8px;">Current</th><th style="padding:7px 8px;">Est. Savings</th><th style="padding:7px 8px;">Tier</th>' +
+            '</tr></thead>' +
+            '<tbody>' + recRowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">' +
+        '<div>' +
+          '<div style="font-size:0.78rem;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Library Footprint Breakdown</div>' +
+          '<div style="display:flex;flex-direction:column;gap:5px;">' + catRowsHtml + '</div>' +
+        '</div>' +
+        '<div>' +
+          '<div style="font-size:0.78rem;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Top Duplicate Media (' + Number(dup.groupCount || 0) + ' Groups)</div>' +
+          '<div style="display:flex;flex-direction:column;gap:5px;">' + dupHtml + '</div>' +
+        '</div>' +
+        '<div>' +
+          '<div style="font-size:0.78rem;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Unrecoverable Broken Symlinks (' + Number(sym.broken || 0) + ')</div>' +
+          '<div style="display:flex;flex-direction:column;gap:5px;">' + brokenHtml + '</div>' +
+        '</div>' +
+      '</div>';
+
+    var refBtn = document.getElementById('btn-intel-refresh');
+    if (refBtn) refBtn.addEventListener('click', function () { loadAndRender(); });
+    var healBtn = document.getElementById('btn-intel-heal');
+    if (healBtn) healBtn.addEventListener('click', function () { triggerHealScan(healBtn); });
+  }
+
+  function renderOffline(errText) {
+    var root = document.getElementById(CONTAINER_ID);
+    if (!root) return;
+    root.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+        '<div>' +
+          '<h2 class="storage-panel-title" style="margin:0;">Storage Intelligence &amp; Space Reclaimer</h2>' +
+          '<div style="font-size:0.78rem;color:#94a3b8;margin-top:4px;">Storage intelligence telemetry unavailable (' + escapeHtml(errText) + ').</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-secondary" id="btn-intel-retry" style="font-size:0.76rem;padding:6px 12px;">Retry</button>' +
+      '</div>';
+    var btn = document.getElementById('btn-intel-retry');
+    if (btn) btn.addEventListener('click', function () { loadAndRender(); });
+  }
+
+  async function loadAndRender() {
+    var res = await fetchIntel();
+    if (res.ok) {
+      renderIntel(res.data);
+    } else {
+      renderOffline(res.error);
+    }
+  }
+
+  function init() {
+    if (!document.getElementById(CONTAINER_ID)) return;
+    loadAndRender();
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(loadAndRender, REFRESH_MS);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

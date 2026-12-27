@@ -199,16 +199,16 @@
         if (currentVerEl) {
           const rawText = currentVerEl.textContent || '';
           const match = rawText.match(/v\d+\.\d+\.\d+/);
-          const activeVer = match ? match[0] : 'v2.9.64';
+          const activeVer = match ? match[0] : 'v3.0.0';
           const fVer = document.getElementById('footer-version-tag');
           if (fVer) fVer.textContent = activeVer;
           const mVer = document.getElementById('menu-changelog-ver');
           if (mVer) mVer.textContent = activeVer;
         }
 
-      const baseHtmlLines = 28360;
+      const baseHtmlLines = 28642;
       const baseCssLines = 7863;
-      const baseJsLines = 10451;
+      const baseJsLines = 10516;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -2981,7 +2981,7 @@
         body: JSON.stringify({ target: 'desktop', action: 'resume', workspace: window.AGY_WORKSPACE || '' }),
         signal: _fetchSig(12000)
       })
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(parseJsonOrDetectCfAuth)
       .then(data => {
         if (data && data.status === 'success') {
           showToast('success', 'Session Resumed on Desktop', data.message || `Antigravity ${sName} active in Windows Terminal.`);
@@ -2990,7 +2990,8 @@
         }
       })
       .catch(err => {
-        showToast('error', 'Resume Failed', (err && err.message) || `Could not reach ${GATEWAY}`);
+        const isAuthErr = isCfAuthError(err);
+        showToast('error', isAuthErr ? 'Authentication Required' : 'Resume Failed', isAuthErr ? 'Cloudflare Access / M365 SSO session expired — please re-authenticate.' : ((err && err.message) || `Could not reach ${GATEWAY}`));
       })
       .finally(() => {
         _agyLaunchInFlight = false;
@@ -4153,15 +4154,20 @@
 
     function updateCamerasUI(cams) {
       const list = Array.isArray(cams) ? cams : (cams && cams.value ? cams.value : []);
+      window._lastCameras = list;
       const activeCount = list.filter(c => c && c.online).length;
       const camTag = document.getElementById('camera-status-tag');
       if (camTag) {
+        const isFeederOffline = Boolean(
+          (window.LAST_SERVICES_HEALTH && window.LAST_SERVICES_HEALTH.services && window.LAST_SERVICES_HEALTH.services.feeder && window.LAST_SERVICES_HEALTH.services.feeder.online === false) ||
+          (window.LAST_FEEDER_STATE && window.LAST_FEEDER_STATE.online === false)
+        );
         if (activeCount > 0) {
           camTag.className = 'item-tag online';
-          camTag.innerHTML = `<span class="dropdown-dot" style="background-color: #10b981; box-shadow: 0 0 8px #10b981;"></span> ${activeCount} Camera${activeCount > 1 ? 's' : ''} Active &bull; Feeder Online`;
+          camTag.innerHTML = `<span class="dropdown-dot" style="background-color: #10b981; box-shadow: 0 0 8px #10b981;"></span> ${activeCount} Camera${activeCount > 1 ? 's' : ''} Active &bull; ${isFeederOffline ? 'Feeder Offline' : 'Feeder Online'}`;
         } else {
           camTag.className = 'item-tag offline';
-          camTag.innerHTML = `<span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 8px #ef4444;"></span> Cameras Offline &bull; Feeder Standby`;
+          camTag.innerHTML = `<span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 8px #ef4444;"></span> Cameras Offline &bull; ${isFeederOffline ? 'Feeder Offline' : 'Feeder Standby'}`;
         }
       }
     }
@@ -4854,14 +4860,15 @@
         body: JSON.stringify({ url: val, target: target }),
         signal: _fetchSig(8000)
       })
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(parseJsonOrDetectCfAuth)
       .then(data => {
         if (!data || data.status !== 'success') throw new Error((data && data.message) || 'Gateway rejected request');
         if (input) input.value = '';
         showToast('success', 'Download Started!', data.message || `Torrent sent to ${target.toUpperCase()}`);
       })
       .catch(err => {
-        showToast('error', 'Dispatch Failed', (err && err.message) || `Could not reach ${GATEWAY} to inject torrent.`);
+        const isAuthErr = isCfAuthError(err);
+        showToast('error', isAuthErr ? 'Authentication Required' : 'Dispatch Failed', isAuthErr ? 'Cloudflare Access / M365 SSO session expired — please re-authenticate.' : ((err && err.message) || `Could not reach ${GATEWAY} to inject torrent.`));
       })
       .finally(() => {
         _quickMagnetInFlight = false;
@@ -4955,7 +4962,7 @@
         body: JSON.stringify({ url: val, target: target }),
         signal: _fetchSig(8000)
       })
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(parseJsonOrDetectCfAuth)
       .then(data => {
         if (!data || data.status !== 'success') throw new Error((data && data.message) || 'Gateway rejected request');
         closeMagnetModal();
@@ -4963,7 +4970,8 @@
         showToast('success', 'Download Started!', data.message || `Torrent sent to ${target.toUpperCase()}!`);
       })
       .catch(err => {
-        showToast('error', 'Dispatch Failed', (err && err.message) || `Could not reach ${GATEWAY} to inject torrent.`);
+        const isAuthErr = isCfAuthError(err);
+        showToast('error', isAuthErr ? 'Authentication Required' : 'Dispatch Failed', isAuthErr ? 'Cloudflare Access / M365 SSO session expired — please re-authenticate.' : ((err && err.message) || `Could not reach ${GATEWAY} to inject torrent.`));
       })
       .finally(() => {
         _magnetInFlight = false;
@@ -6108,8 +6116,42 @@
       setStatus('stag-streamhub', 'meta-watch-streamhub', s.streamhub, 'Operational', 'Sentinel Verified');
       setStatus('stag-files', 'meta-watch-files', s.filebrowser, 'Operational', 'Vault Active');
       setStatus('stag-cam', 'meta-watch-cam', s.cam, 'Operational', 'go2rtc Active');
-      if (!window._feederLowHopperAlert) {
+      if (!window._feederLowHopperAlert || (s.feeder && s.feeder.online === false)) {
         setStatus('stag-feeder', 'feeder-card-watchdog', s.feeder, 'Armed & Active', 'Armed & Active');
+      }
+      if (s.feeder) {
+        if (s.feeder.online === false) {
+          if (window.LAST_FEEDER_STATE && typeof updateFeederUI === 'function') {
+            updateFeederUI(window.LAST_FEEDER_STATE);
+          } else {
+            const offMsg = fmtSvcErr(s.feeder.error, 'Feeder Offline');
+            document.querySelectorAll('.feeder-live-status-badge').forEach(badge => {
+              badge.className = 'item-tag offline feeder-live-status-badge';
+              badge.style.background = 'rgba(239, 68, 68, 0.2)';
+              badge.style.color = '#fca5a5';
+              badge.innerHTML = '<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; margin-right: 4px; box-shadow: 0 0 6px #ef4444;"></span>192.168.2.22 &bull; Offline';
+            });
+            document.querySelectorAll('.feeder-nav-status-badge').forEach(badge => {
+              badge.className = 'item-tag offline feeder-nav-status-badge';
+              badge.style.background = '';
+              badge.style.color = '';
+              badge.style.borderColor = '';
+              badge.innerHTML = 'Offline &bull; 192.168.2.22';
+            });
+            ['feeder-watchdog-status', 'feeder-nuc-watchdog'].forEach(wId => {
+              const wEl = document.getElementById(wId);
+              if (wEl) { wEl.textContent = offMsg; wEl.style.color = '#ef4444'; }
+            });
+          }
+        } else if (s.feeder.online === true && window.LAST_FEEDER_STATE && window.LAST_FEEDER_STATE.online !== false && typeof updateFeederUI === 'function') {
+          updateFeederUI(window.LAST_FEEDER_STATE);
+          if (!window._feederLowHopperAlert) {
+            setStatus('stag-feeder', 'feeder-card-watchdog', s.feeder, 'Armed & Active', 'Armed & Active');
+          }
+        }
+        if (Array.isArray(window._lastCameras) && typeof updateCamerasUI === 'function') {
+          updateCamerasUI(window._lastCameras);
+        }
       }
       setStatus('stag-wol', 'meta-watch-wol', s.wol, 'Operational', 'Gateway Active');
       setStatus('stag-torrents2', 'meta-watch-torrents2', s.torrents2, 'Operational', 'WireGuard Swarm');
@@ -8507,9 +8549,20 @@
           warnEl.style.display = 'none';
         }
       }
+      const isFeederOffline = state.online === false || Boolean(window.LAST_SERVICES_HEALTH && window.LAST_SERVICES_HEALTH.services && window.LAST_SERVICES_HEALTH.services.feeder && window.LAST_SERVICES_HEALTH.services.feeder.online === false);
+      const svcFeeder = window.LAST_SERVICES_HEALTH && window.LAST_SERVICES_HEALTH.services && window.LAST_SERVICES_HEALTH.services.feeder;
+      const feederOfflineErr = svcFeeder && svcFeeder.error
+        ? (typeof svcFeeder.error === 'string' ? svcFeeder.error.trim() : (svcFeeder.error.message || svcFeeder.error.error || ''))
+        : '';
+
       if (watchEl) {
-        watchEl.textContent = pct === 0 ? "Alert - Empty Hopper Detected" : (state.opticalWatchdog || "Unknown");
-        watchEl.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        if (isFeederOffline) {
+          watchEl.textContent = feederOfflineErr || 'Feeder Offline';
+          watchEl.style.color = '#ef4444';
+        } else {
+          watchEl.textContent = pct === 0 ? "Alert - Empty Hopper Detected" : (state.opticalWatchdog || "Unknown");
+          watchEl.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        }
       }
       if (dishEl) {
         dishEl.textContent = pct === 0 ? "Empty - Refill Required" : (state.bowlStatus || "Unknown");
@@ -8529,14 +8582,19 @@
         nucBarEl.style.background = pct === null ? 'linear-gradient(90deg, #475569, #64748b)' : (pct <= 15 ? 'linear-gradient(90deg, #ef4444, #f87171)' : (pct <= 30 ? 'linear-gradient(90deg, #f59e0b, #fbbf24)' : 'linear-gradient(90deg, #ec4899, #f472b6)'));
       }
       if (nucWatchEl) {
-        nucWatchEl.textContent = pct === 0 ? "Alert - Empty Hopper Detected" : (state.opticalWatchdog || "Unknown");
-        nucWatchEl.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        if (isFeederOffline) {
+          nucWatchEl.textContent = feederOfflineErr || 'Feeder Offline';
+          nucWatchEl.style.color = '#ef4444';
+        } else {
+          nucWatchEl.textContent = pct === 0 ? "Alert - Empty Hopper Detected" : (state.opticalWatchdog || "Unknown");
+          nucWatchEl.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        }
       }
 
       // Live Homelab Service Dashboard Card (index.html & uptime.html)
       window._feederLowHopperAlert = (pct !== null && pct <= 20);
       document.querySelectorAll('.feeder-live-status-badge').forEach(badge => {
-        if (state.online === false) {
+        if (isFeederOffline) {
           badge.className = 'item-tag offline feeder-live-status-badge';
           badge.style.background = 'rgba(239, 68, 68, 0.2)';
           badge.style.color = '#fca5a5';
@@ -8554,7 +8612,7 @@
         }
       });
       document.querySelectorAll('.feeder-nav-status-badge').forEach(badge => {
-        if (state.online === false) {
+        if (isFeederOffline) {
           badge.className = 'item-tag offline feeder-nav-status-badge';
           badge.style.background = '';
           badge.style.color = '';
@@ -8576,7 +8634,7 @@
       });
       const stagFeeder = document.getElementById('stag-feeder');
       if (stagFeeder) {
-        if (state.online === false) {
+        if (isFeederOffline) {
           stagFeeder.className = 'item-tag offline';
           stagFeeder.textContent = 'Offline';
           stagFeeder.style.background = 'rgba(239, 68, 68, 0.2)';
@@ -8605,8 +8663,13 @@
       }
       const feederWatchdog = document.getElementById('feeder-card-watchdog');
       if (feederWatchdog) {
-        feederWatchdog.textContent = state.opticalWatchdog || 'Unknown';
-        feederWatchdog.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        if (isFeederOffline) {
+          feederWatchdog.textContent = feederOfflineErr || 'Feeder Offline';
+          feederWatchdog.style.color = '#ef4444';
+        } else {
+          feederWatchdog.textContent = state.opticalWatchdog || 'Unknown';
+          feederWatchdog.style.color = (pct !== null && pct <= 20) ? '#f87171' : (pct === null ? '#94a3b8' : '#34d399');
+        }
       }
 
       if ((typeof state.lastDispenseTime === 'string' && state.lastDispenseTime.trim() !== '') || (typeof state.lastDispenseTime === 'number' && Number.isFinite(state.lastDispenseTime))) {
@@ -8621,8 +8684,8 @@
           iotTimeEl.style.color = '#cbd5e1';
         }
       } else {
-        const fallbackText = state.online === false ? 'Offline' : 'No recent dispense';
-        const fallbackColor = state.online === false ? '#94a3b8' : '#cbd5e1';
+        const fallbackText = isFeederOffline ? 'Offline' : 'No recent dispense';
+        const fallbackColor = isFeederOffline ? '#94a3b8' : '#cbd5e1';
         if (timeEl) { timeEl.textContent = fallbackText; timeEl.style.color = fallbackColor; }
         if (iotTimeEl) { iotTimeEl.textContent = fallbackText; iotTimeEl.style.color = fallbackColor; }
       }

@@ -1,7 +1,38 @@
 {
-    "updatedAt":  "2026-12-03T19:14:23Z",
-    "currentVersion":  "v2.9.64",
+    "updatedAt":  "2026-12-27T04:14:13Z",
+    "currentVersion":  "v3.0.0",
     "releases":  [
+                     {
+                         "version":  "v3.0.0",
+                         "date":  "December 26, 2026",
+                         "title":  "Digital Resolve v3.0.0 — Command Palette, S26 Ultra PWA, Proactive Blocker ntfy \u0026 Full Homelab Intelligence",
+                         "changes":  [
+                                         {
+                                             "label":  "Global Ctrl+K Command Palette",
+                                             "text":  "Added isolated command-palette.js with instant fuzzy search across all pages, deep sections, and SSO-protected homelab actions (symlink heal, DR drill, speedtest, maintenance shield, Penny snack) plus mobile Quick Jump trigger."
+                                         },
+                                         {
+                                             "label":  "S26 Ultra Progressive Web App (PWA)",
+                                             "text":  "Added manifest.webmanifest, maskable 192/512px icons, 4 Android long-press home-screen shortcuts, and safe network-first Service Worker (sw.js) that strictly bypasses /api/* and Cloudflare Access routes."
+                                         },
+                                         {
+                                             "label":  "Proactive ntfy Blocker \u0026 Error Alerting",
+                                             "text":  "Upgraded 24h Error Health Digest with active vs. self-recovered tracking, actionable fix hints, rotating blocker-events.log, and deduplicated high-priority ntfy blocker + all-clear alerts across Desktop \u0026 NUC."
+                                         },
+                                         {
+                                             "label":  "Storage Intelligence \u0026 Space Reclaimer",
+                                             "text":  "Added NUC E: capacity intelligence, automated symlink self-healer, duplicate \u0026 Remux/H.264 reclaim panel on storage.html (/api/storage/intelligence \u0026 /api/storage/heal-symlinks)."
+                                         },
+                                         {
+                                             "label":  "Penny AI Activity \u0026 Meal Timeline",
+                                             "text":  "Added read-only 15-min feeder camera motion \u0026 bowl-zone correlation with 24h circadian heatmap, 7-day rolling timeline on penny.html, and guarded \u003e18h wellness \u0026 4h camera-offline ntfy alerts."
+                                         },
+                                         {
+                                             "label":  "Automated DR Verifier \u0026 PowerShell 7 Core",
+                                             "text":  "Added weekly read-only SQLite/Backup-ZIP/TLS/CF-Access DR drill, live 24h Health Digest widgets on index.html \u0026 uptime.html, DigitalResolve.Core.psm1 module, and 33 Desktop/NUC tasks migrated to PowerShell 7."
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v2.9.64",
                          "date":  "December 3, 2026",

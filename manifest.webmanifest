@@ -1,0 +1,62 @@
+{
+  "name": "Digital Resolve Homelab",
+  "short_name": "DigitalResolve",
+  "description": "Homelab Operations Deck — NUC & Desktop Telemetry, 4-Tier Storage Intelligence, Penny's Cat Hub, Media Automation & 24h DR Health.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020617",
+  "theme_color": "#0ea5e9",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Penny's Cat Hub",
+      "short_name": "Penny",
+      "description": "Live feeder camera, IoT dispenser & AI activity timeline",
+      "url": "/penny.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Storage Intelligence",
+      "short_name": "Storage",
+      "description": "4-Tier Storage Flow, symlink self-healer & space reclaimer",
+      "url": "/storage.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Media & Next Episode",
+      "short_name": "Media",
+      "description": "Jellyfin, StreamHub, Audiobook Finder & Next Episode downloader",
+      "url": "/media.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Uptime & 24h Health",
+      "short_name": "Uptime",
+      "description": "90-Day SLA, Bell ISP telemetry & 24h real-error DR digest",
+      "url": "/uptime.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
