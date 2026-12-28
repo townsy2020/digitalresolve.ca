@@ -41,9 +41,12 @@
   function getApiBases() {
     var bases = [];
     var host = (window.location && window.location.hostname) || '';
-    var isLocal = (host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host));
+    var isLocal = (host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host) || (window.location && window.location.protocol === 'file:'));
     if (isLocal) {
       bases.push('http://127.0.0.1:8082');
+    }
+    if (bases.indexOf('https://wake-lan.digitalresolve.ca') === -1) {
+      bases.push('https://wake-lan.digitalresolve.ca');
     }
     if (typeof window.API_BASE === 'string' && window.API_BASE) {
       var b = window.API_BASE.replace(/\/$/, '');
@@ -65,7 +68,7 @@
       try {
         var opts = { method: 'GET', cache: 'no-store' };
         if (ctrl) opts.signal = ctrl.signal;
-        if (/^https:\/\//i.test(url)) {
+        if (/^https:\/\/wake\.digitalresolve\.ca/i.test(url)) {
           opts.credentials = 'include';
         }
         var res = await fetch(url, opts);
@@ -81,6 +84,7 @@
         }
         var data = await res.json();
         if (data && typeof data === 'object' && data.summary) {
+          try { localStorage.setItem('dr_penny_timeline_cache_v1', JSON.stringify(data)); } catch (_ce) {}
           return { ok: true, data: data };
         }
         lastErr = 'Invalid payload';
@@ -89,6 +93,10 @@
         lastErr = err && err.message ? err.message : 'Network error';
       }
     }
+    try {
+      var cached = JSON.parse(localStorage.getItem('dr_penny_timeline_cache_v1') || 'null');
+      if (cached && cached.summary) return { ok: true, data: cached };
+    } catch (_ce2) {}
     return { ok: false, error: lastErr || 'Unavailable' };
   }
 
