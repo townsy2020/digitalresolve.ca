@@ -264,6 +264,18 @@
 
   function loadGpuData(manual) {
     var statusEl = document.getElementById('gpu-last-sync');
+    // Instant 0ms render from embedded gpu-deals-data.js (also works on file:// where fetch is blocked)
+    if (!state.data && window.__DR_GPU_DEALS__ && Array.isArray(window.__DR_GPU_DEALS__.items)) {
+      state.data = window.__DR_GPU_DEALS__;
+      if (state.data.alertRule && state.data.alertRule.maxDollarsPerGb) {
+        state.maxPerGbAlert = Number(state.data.alertRule.maxDollarsPerGb);
+      }
+      renderAll();
+    }
+    if (window.location && window.location.protocol === 'file:') {
+      if (statusEl && state.data) statusEl.textContent = 'Local Snapshot • ' + state.data.items.length + ' items';
+      return;
+    }
     if (manual && statusEl) statusEl.textContent = 'Refreshing...';
     fetch('gpu-deals.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) {
@@ -278,6 +290,11 @@
         renderAll();
       })
       .catch(function (err) {
+        if (state.data) {
+          // Keep embedded data rendered; do not overwrite with an error!
+          if (statusEl) statusEl.textContent = 'Embedded Snapshot • ' + state.data.items.length + ' items';
+          return;
+        }
         var tbody = document.getElementById('gpu-table-body');
         if (tbody) {
           tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#f87171;">Failed to load gpu-deals.json (' + esc(err.message) + ')</td></tr>';
