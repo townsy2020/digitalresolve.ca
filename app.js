@@ -208,7 +208,7 @@
 
       const baseHtmlLines = 28642;
       const baseCssLines = 7863;
-      const baseJsLines = 10516;
+      const baseJsLines = 10519;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -8592,23 +8592,25 @@
       }
 
       // Live Homelab Service Dashboard Card (index.html & uptime.html)
+      const fIpSafe = escapeHtml((state && state.tuyaIp) ? state.tuyaIp : 'LAN');
+      const fModeLabel = (state && state.controlMode === 'local_lan') ? 'Local LAN' : ((state && state.controlMode === 'smartlife_sharing') ? 'Smart Life' : 'Connected &amp; Armed');
       window._feederLowHopperAlert = (pct !== null && pct <= 20);
       document.querySelectorAll('.feeder-live-status-badge').forEach(badge => {
         if (isFeederOffline) {
           badge.className = 'item-tag offline feeder-live-status-badge';
           badge.style.background = 'rgba(239, 68, 68, 0.2)';
           badge.style.color = '#fca5a5';
-          badge.innerHTML = '<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; margin-right: 4px; box-shadow: 0 0 6px #ef4444;"></span>192.168.2.22 &bull; Offline';
+          badge.innerHTML = `<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; margin-right: 4px; box-shadow: 0 0 6px #ef4444;"></span>${fIpSafe} &bull; Offline`;
         } else if (pct !== null && pct <= 20) {
           badge.className = 'item-tag offline feeder-live-status-badge';
           badge.style.background = 'rgba(245, 158, 11, 0.2)';
           badge.style.color = '#fbbf24';
-          badge.innerHTML = '<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; margin-right: 4px; box-shadow: 0 0 6px #f59e0b;"></span>192.168.2.22 &bull; Low Hopper';
+          badge.innerHTML = `<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; margin-right: 4px; box-shadow: 0 0 6px #f59e0b;"></span>${fIpSafe} &bull; Low Hopper`;
         } else {
           badge.className = 'item-tag online feeder-live-status-badge';
           badge.style.background = 'rgba(16, 185, 129, 0.2)';
           badge.style.color = '#34d399';
-          badge.innerHTML = '<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #10b981; margin-right: 4px; box-shadow: 0 0 6px #10b981;"></span>192.168.2.22 &bull; Connected &amp; Armed';
+          badge.innerHTML = `<span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #10b981; margin-right: 4px; box-shadow: 0 0 6px #10b981;"></span>${fIpSafe} &bull; ${fModeLabel}`;
         }
       });
       document.querySelectorAll('.feeder-nav-status-badge').forEach(badge => {
@@ -8617,19 +8619,19 @@
           badge.style.background = '';
           badge.style.color = '';
           badge.style.borderColor = '';
-          badge.innerHTML = 'Offline &bull; 192.168.2.22';
+          badge.innerHTML = `Offline &bull; ${fIpSafe}`;
         } else if (pct !== null && pct <= 20) {
           badge.className = 'item-tag offline feeder-nav-status-badge';
           badge.style.background = 'rgba(245, 158, 11, 0.2)';
           badge.style.color = '#fbbf24';
           badge.style.borderColor = 'rgba(245, 158, 11, 0.35)';
-          badge.innerHTML = 'Low Hopper &bull; 192.168.2.22';
+          badge.innerHTML = `Low Hopper &bull; ${fIpSafe}`;
         } else {
           badge.className = 'item-tag online feeder-nav-status-badge';
           badge.style.background = '';
           badge.style.color = '';
           badge.style.borderColor = '';
-          badge.innerHTML = 'Live &bull; 192.168.2.22';
+          badge.innerHTML = `Live &bull; ${fIpSafe}`;
         }
       });
       const stagFeeder = document.getElementById('stag-feeder');
@@ -8721,7 +8723,7 @@
         if (warmFeeder) updateFeederUI(warmFeeder);
       }
       const reqSeq = ++_feederSeq;
-      const ctrl = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(4000) : undefined;
+      const ctrl = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined;
       const reqPromise = fetch(`${GATEWAY}/api/feeder/status`, { credentials: 'include', signal: ctrl })
         .then(r => r.ok ? r.json() : null)
         .then(data => {
@@ -8877,7 +8879,7 @@
       if (dishEl) dishEl.textContent = 'Detecting kibble drop...';
 
       const endpoint = `${GATEWAY}/api/feeder/dispense?portion=${encodeURIComponent(portionLabel)}`;
-      fetch(endpoint, { method: 'POST', credentials: 'include', headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }), body: '{}', signal: _fetchSig(10000) })
+      fetch(endpoint, { method: 'POST', credentials: 'include', headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }), body: '{}', signal: _fetchSig(18000) })
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -8887,10 +8889,11 @@
             if (logEl) {
               const item = document.createElement('div');
               item.style.cssText = 'display: flex; justify-content: space-between; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.06); color: #cbd5e1;';
-              item.innerHTML = `<span>${escapeHtml(portionLabel)} (Hardware Bridge Dispense)</span><span class="mono" style="color: #34d399;">${escapeHtml(nowStr)}</span>`;
+              item.innerHTML = `<span>${escapeHtml(portionLabel)} (${escapeHtml(data.mode || 'Local LAN')})</span><span class="mono" style="color: #34d399;">${escapeHtml(nowStr)}</span>`;
               logEl.prepend(item);
             }
-            showToast('success', "Penny's Smart Feeder Actuated", `192.168.2.22 dispensed ${portionLabel}. Optical Watchdog: Kibble verified.`);
+            const dispensedIp = (data && data.ip) ? data.ip : 'LAN';
+            showToast('success', "Penny's Smart Feeder Actuated", `${dispensedIp} dispensed ${portionLabel} (${data.mode || 'local_lan'}).`);
             if (data.feeder) {
               ++_feederSeq;
               try { localStorage.setItem('dr_feeder_cache', JSON.stringify({ ts: Date.now(), feeder: data.feeder })); } catch (e) {}
