@@ -1,0 +1,299 @@
+/* ==========================================================================
+ * Digital Resolve GPU & High-VRAM Price Tracker (gpu-tracker.js)
+ * Isolated standalone module — zero app.js / styles.css interference.
+ * Reads gpu-deals.json (auto-exported by Track-UpgradePrices.ps1) and
+ * renders KPIs, $/GB VRAM value bar chart, interactive filter/sort table,
+ * secondary-market high-VRAM benchmarks, and the 32GB VRAM build blueprint.
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var state = {
+    data: null,
+    filter: 'gpu_all',
+    sort: 'valueScore',
+    query: '',
+    maxPerGbAlert: 65
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtCad(n) {
+    if (n == null || isNaN(Number(n))) return '--';
+    return '$' + Number(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtPerGb(n) {
+    if (n == null || isNaN(Number(n))) return '--';
+    return '$' + Number(n).toFixed(2) + '/GB';
+  }
+
+  function perGbTierClass(val) {
+    if (val == null || isNaN(Number(val))) return 'gpu-tier-muted';
+    if (val <= state.maxPerGbAlert) return 'gpu-tier-good';
+    if (val <= 80) return 'gpu-tier-warn';
+    return 'gpu-tier-high';
+  }
+
+  function isGpuOrAi(item) {
+    return item && (item.category === 'GPU_16GB' || item.category === 'GPU_24GB' || item.category === 'AI_BOX');
+  }
+
+  function getFilteredItems() {
+    if (!state.data || !Array.isArray(state.data.items)) return [];
+    var q = state.query.trim().toLowerCase();
+    var out = state.data.items.filter(function (it) {
+      if (state.filter === 'gpu_all' && !isGpuOrAi(it)) return false;
+      if (state.filter === 'gpu_16' && it.category !== 'GPU_16GB') return false;
+      if (state.filter === 'ai_24' && !(it.category === 'GPU_24GB' || it.category === 'AI_BOX' || Number(it.vramGb) >= 24)) return false;
+      if (state.filter === 'open_box' && !(isGpuOrAi(it) && it.openBox)) return false;
+      if (state.filter === 'under_target' && !(isGpuOrAi(it) && it.dollarsPerGb != null && it.dollarsPerGb <= state.maxPerGbAlert)) return false;
+      if (state.filter === 'hardware_all') {
+        // Show all categories (GPU, AI_BOX, CPU, RAM, SSD)
+      }
+      if (q) {
+        var hay = ((it.title || '') + ' ' + (it.chipset || '') + ' ' + (it.retailer || '') + ' ' + (it.category || '')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    out.sort(function (a, b) {
+      var av, bv;
+      if (state.sort === 'valueScore') {
+        av = a.valueScore != null ? a.valueScore : 999999;
+        bv = b.valueScore != null ? b.valueScore : 999999;
+        return av - bv || (a.priceCad - b.priceCad);
+      }
+      if (state.sort === 'dollarsPerGb') {
+        av = a.dollarsPerGb != null ? a.dollarsPerGb : 999999;
+        bv = b.dollarsPerGb != null ? b.dollarsPerGb : 999999;
+        return av - bv || (a.priceCad - b.priceCad);
+      }
+      if (state.sort === 'priceAsc') {
+        return (a.priceCad || 0) - (b.priceCad || 0);
+      }
+      if (state.sort === 'vramDesc') {
+        return (b.vramGb || 0) - (a.vramGb || 0) || (a.priceCad - b.priceCad);
+      }
+      if (state.sort === 'dropDesc') {
+        var ad = (a.lowestCad && a.priceCad) ? (a.priceCad - a.lowestCad) : 0;
+        var bd = (b.lowestCad && b.priceCad) ? (b.priceCad - b.lowestCad) : 0;
+        return ad - bd || ((a.valueScore || 9999) - (b.valueScore || 9999));
+      }
+      return 0;
+    });
+    return out;
+  }
+
+  function renderKpis() {
+    var items = (state.data && state.data.items) || [];
+    var gpusOnly = items.filter(function (i) { return i.category === 'GPU_16GB' || i.category === 'GPU_24GB'; });
+    var gpuAndAi = items.filter(isGpuOrAi);
+
+    var bestGpuPerGb = gpusOnly.slice().sort(function (a, b) {
+      return (a.dollarsPerGb || 9999) - (b.dollarsPerGb || 9999);
+    })[0];
+    var bestValue = gpuAndAi.slice().sort(function (a, b) {
+      return (a.valueScore || 9999) - (b.valueScore || 9999);
+    })[0];
+    var underTargetCount = gpuAndAi.filter(function (i) {
+      return i.dollarsPerGb != null && i.dollarsPerGb <= state.maxPerGbAlert;
+    }).length;
+
+    var el = function (id) { return document.getElementById(id); };
+    if (el('gpu-kpi-best-pergb') && bestGpuPerGb) {
+      el('gpu-kpi-best-pergb').textContent = fmtPerGb(bestGpuPerGb.dollarsPerGb);
+      el('gpu-kpi-best-pergb-sub').textContent = bestGpuPerGb.chipset + ' (' + fmtCad(bestGpuPerGb.priceCad) + ' • ' + bestGpuPerGb.vramGb + 'GB)';
+    }
+    if (el('gpu-kpi-best-val') && bestValue) {
+      el('gpu-kpi-best-val').textContent = Number(bestValue.valueScore).toFixed(1);
+      el('gpu-kpi-best-val-sub').textContent = bestValue.chipset + ' (' + fmtPerGb(bestValue.dollarsPerGb) + ' @ ' + fmtCad(bestValue.priceCad) + ')';
+    }
+    if (el('gpu-kpi-tracked')) {
+      el('gpu-kpi-tracked').textContent = gpuAndAi.length + ' GPUs/AI';
+      el('gpu-kpi-tracked-sub').textContent = underTargetCount + ' under $' + state.maxPerGbAlert + '/GB alert • ' + items.length + ' total tracked';
+    }
+    if (el('gpu-last-sync') && state.data && state.data.generatedAt) {
+      try {
+        var dt = new Date(state.data.generatedAt);
+        el('gpu-last-sync').textContent = 'Synced ' + dt.toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch (_e) {
+        el('gpu-last-sync').textContent = 'Synced ' + state.data.generatedAt;
+      }
+    }
+  }
+
+  function renderValueBars() {
+    var host = document.getElementById('gpu-value-bars');
+    if (!host || !state.data) return;
+    var top = state.data.items
+      .filter(function (i) { return isGpuOrAi(i) && i.dollarsPerGb != null; })
+      .sort(function (a, b) { return a.dollarsPerGb - b.dollarsPerGb; })
+      .slice(0, 10);
+
+    var maxVal = Math.max(95, top.reduce(function (m, x) { return Math.max(m, x.dollarsPerGb || 0); }, 0));
+    var targetPct = Math.min(100, (state.maxPerGbAlert / maxVal) * 100);
+
+    host.innerHTML = top.map(function (it, idx) {
+      var pct = Math.min(100, (it.dollarsPerGb / maxVal) * 100);
+      var barColor = it.dollarsPerGb <= state.maxPerGbAlert
+        ? 'linear-gradient(90deg, #10b981, #38bdf8)'
+        : (it.dollarsPerGb <= 80 ? 'linear-gradient(90deg, #f59e0b, #fb923c)' : 'linear-gradient(90deg, #ef4444, #f472b6)');
+      var shortName = it.title.length > 52 ? it.title.slice(0, 49) + '...' : it.title;
+      return '<div class="gpu-bar-row">' +
+        '<div class="gpu-bar-head">' +
+          '<span class="gpu-bar-label"><span class="gpu-rank-mini">#' + (idx + 1) + '</span> ' + esc(shortName) + '</span>' +
+          '<span class="gpu-bar-nums mono"><strong>' + fmtPerGb(it.dollarsPerGb) + '</strong> <span style="color:#64748b;">(' + fmtCad(it.priceCad) + ' • ' + it.vramGb + 'GB)</span></span>' +
+        '</div>' +
+        '<div class="gpu-bar-track">' +
+          '<div class="gpu-bar-fill" style="width:' + pct.toFixed(1) + '%;background:' + barColor + ';"></div>' +
+          '<div class="gpu-bar-target-line" style="left:' + targetPct.toFixed(1) + '%;" title="ntfy Alert Threshold: $' + state.maxPerGbAlert + '/GB VRAM"></div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderTable() {
+    var tbody = document.getElementById('gpu-table-body');
+    var countEl = document.getElementById('gpu-visible-count');
+    if (!tbody) return;
+    var rows = getFilteredItems();
+    if (countEl) countEl.textContent = rows.length + ' listings';
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:28px;color:#94a3b8;">No tracked listings match the current filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map(function (it, idx) {
+      var badges = '<span class="gpu-chip-pill">' + esc(it.chipset) + '</span>';
+      if (it.openBox) badges += ' <span class="gpu-ob-pill">Open Box</span>';
+      if (it.dollarsPerGb != null && it.dollarsPerGb <= state.maxPerGbAlert) {
+        badges += ' <span class="gpu-alert-pill">&le; $' + state.maxPerGbAlert + '/GB</span>';
+      }
+      var vramText = it.vramGb > 0 ? (it.vramGb + ' GB') : '--';
+      var scoreText = it.valueScore != null ? Number(it.valueScore).toFixed(1) : '--';
+      var lowNote = (it.lowestCad && it.lowestCad < it.priceCad)
+        ? '<div class="gpu-low-sub">Low: ' + fmtCad(it.lowestCad) + '</div>'
+        : '<div class="gpu-low-sub" style="color:#34d399;">At tracked low</div>';
+
+      return '<tr>' +
+        '<td class="mono" style="color:#64748b;font-weight:700;">#' + (idx + 1) + '</td>' +
+        '<td>' +
+          '<div class="gpu-title-main">' + esc(it.title) + '</div>' +
+          '<div class="gpu-title-meta">' + badges + ' <span class="gpu-ret-label">' + esc(it.retailer) + '</span></div>' +
+        '</td>' +
+        '<td class="mono" style="font-weight:700;color:#cbd5e1;">' + vramText + '</td>' +
+        '<td class="mono" style="font-weight:800;color:#f8fafc;">' + fmtCad(it.priceCad) + lowNote + '</td>' +
+        '<td class="mono"><span class="gpu-pergb-badge ' + perGbTierClass(it.dollarsPerGb) + '">' + fmtPerGb(it.dollarsPerGb) + '</span></td>' +
+        '<td class="mono" style="color:#94a3b8;font-weight:700;">' + scoreText + '</td>' +
+        '<td style="text-align:right;">' +
+          '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary gpu-link-btn">View &nearr;</a>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function renderSecondaryBenchmarks() {
+    var host = document.getElementById('gpu-secondary-body');
+    if (!host || !state.data || !Array.isArray(state.data.secondaryBenchmarks)) return;
+    host.innerHTML = state.data.secondaryBenchmarks.map(function (b) {
+      return '<tr>' +
+        '<td style="font-weight:700;color:#f8fafc;">' + esc(b.model) + '</td>' +
+        '<td class="mono" style="color:#38bdf8;font-weight:700;">' + esc(b.vramGb) + ' GB <span style="color:#64748b;font-weight:400;">(' + esc(b.memType) + ')</span></td>' +
+        '<td class="mono" style="color:#f8fafc;font-weight:700;">$' + Number(b.lowCad).toLocaleString() + ' – $' + Number(b.highCad).toLocaleString() + '</td>' +
+        '<td class="mono"><span class="gpu-pergb-badge gpu-tier-good">' + esc(b.perGbRange) + '</span></td>' +
+        '<td style="color:#cbd5e1;font-size:0.78rem;">' + esc(b.source) + '</td>' +
+        '<td style="color:#94a3b8;font-size:0.76rem;">' + esc(b.notes) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function renderAll() {
+    renderKpis();
+    renderValueBars();
+    renderTable();
+    renderSecondaryBenchmarks();
+  }
+
+  function bindControls() {
+    var filterBtns = document.querySelectorAll('[data-gpu-filter]');
+    filterBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filter = btn.getAttribute('data-gpu-filter') || 'gpu_all';
+        filterBtns.forEach(function (b) {
+          var active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        renderTable();
+      });
+    });
+
+    var sortSel = document.getElementById('gpu-sort-select');
+    if (sortSel) {
+      sortSel.addEventListener('change', function () {
+        state.sort = sortSel.value || 'valueScore';
+        renderTable();
+      });
+    }
+
+    var searchInp = document.getElementById('gpu-search-input');
+    if (searchInp) {
+      searchInp.addEventListener('input', function () {
+        state.query = searchInp.value || '';
+        renderTable();
+      });
+    }
+
+    var refreshBtn = document.getElementById('gpu-btn-refresh');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        loadGpuData(true);
+      });
+    }
+  }
+
+  function loadGpuData(manual) {
+    var statusEl = document.getElementById('gpu-last-sync');
+    if (manual && statusEl) statusEl.textContent = 'Refreshing...';
+    fetch('gpu-deals.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (json) {
+        state.data = json;
+        if (json && json.alertRule && json.alertRule.maxDollarsPerGb) {
+          state.maxPerGbAlert = Number(json.alertRule.maxDollarsPerGb);
+        }
+        renderAll();
+      })
+      .catch(function (err) {
+        var tbody = document.getElementById('gpu-table-body');
+        if (tbody) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#f87171;">Failed to load gpu-deals.json (' + esc(err.message) + ')</td></tr>';
+        }
+      });
+  }
+
+  function initGpuTracker() {
+    if (!document.getElementById('gpu-table-body')) return;
+    bindControls();
+    loadGpuData(false);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initGpuTracker);
+  } else {
+    initGpuTracker();
+  }
+})();

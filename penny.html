@@ -67,6 +67,7 @@
           <a href="media.html" class="btn-nav">MEDIA</a>
           <a href="penny.html" class="btn-nav active" aria-current="page">PENNY</a>
           <a href="ops.html" class="btn-nav">OPS &amp; AI</a>
+          <a href="gpus.html" class="btn-nav">GPUS</a>
         </div>
 
         <div class="nav-divider" aria-hidden="true"></div>
@@ -121,6 +122,16 @@
               <span class="item-tag" style="background: rgba(6, 182, 212, 0.15); color: #06b6d4; border: 1px solid rgba(6, 182, 212, 0.3);">Mesh VPN</span>
             </a>
             <div class="dropdown-divider"></div>
+            <a href="vault.html" class="btn-action-item" title="Open VaultKeep AI Bookmark &amp; Read-It-Later Vault (NUC :8098)">
+              <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 8px #a855f7;"></span>
+              <span>VaultKeep (Bookmarks &amp; Snapshots)</span>
+              <span class="item-tag online">Port 8098</span>
+            </a>
+            <a href="gpus.html" class="btn-action-item" title="Open GPU &amp; High-VRAM Price Tracker (CAD / K2B)">
+              <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
+              <span>GPU &amp; VRAM Price Tracker</span>
+              <span class="item-tag online">$/GB</span>
+            </a>
             <a href="penny.html#camera-feed-card" class="btn-action-item" title="Penny's Cat Hub - Live Optical Stream &amp; Smart Feeder IoT">
               <span class="dropdown-dot" style="background-color: #f472b6; box-shadow: 0 0 8px #f472b6;"></span>
               <span>Penny's Cat Hub (Stream &amp; Feeder)</span>
@@ -478,8 +489,39 @@
               </div>
             </div>
         </div>
-        <div class="control-matrix-card" id="penny-timeline-card" style="margin-top: 20px; margin-bottom: 32px; border-color: rgba(244, 114, 182, 0.35); padding: 18px 20px;">
+        <div class="control-matrix-card" id="penny-timeline-card" style="margin-top: 20px; margin-bottom: 24px; border-color: rgba(244, 114, 182, 0.35); padding: 18px 20px;">
           <div style="font-size: 0.82rem; color: #94a3b8;">Loading Penny's AI activity &amp; meal correlation timeline...</div>
+        </div>
+
+        <!-- Penny Vision NVR (YOLOv8n ONNX Cat-Feeder AI Vision) -->
+        <div class="control-matrix-card" id="penny-vision-nvr-card" style="margin-top: 0; margin-bottom: 36px; border-color: rgba(56, 189, 248, 0.35);">
+          <div class="control-matrix-header">
+            <div class="control-matrix-title" style="color: #38bdf8;">
+              Penny Vision NVR &bull; <span style="color: #f472b6;">YOLOv8n ONNX Cat-Feeder AI</span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <span class="item-tag" id="pv-status-badge">Connecting to NVR (:5000)...</span>
+              <button type="button" id="pv-btn-toggle" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px;">Pause Live AI</button>
+              <button type="button" id="pv-btn-refresh" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px;">Reconnect</button>
+              <a href="http://192.168.2.35:5000/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px; color: #7dd3fc !important; border-color: rgba(56,189,248,0.4);">Direct NVR (:5000) &nearr;</a>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 14px;">
+            <div>
+              <div style="position: relative; width: 100%; min-height: 250px; background: #020617; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                <img id="pv-live-img" alt="Penny Vision NVR Live Annotated Frame" style="width: 100%; height: auto; display: none;">
+                <div id="pv-placeholder" style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; color: #94a3b8; font-size: 0.8rem;">
+                  <strong style="color: #f8fafc;">YOLOv8n ONNX Feeder Vision</strong>
+                  <span>Read-only RTSP consumer of go2rtc (:8554) &bull; Cat/Person detection + ntfy snapshot alerts</span>
+                </div>
+              </div>
+              <div id="pv-meta-bar" class="mono" style="font-size: 0.72rem; color: #94a3b8; margin-top: 8px;">Awaiting YOLOv8n telemetry...</div>
+            </div>
+            <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 14px; max-height: 360px; overflow-y: auto;">
+              <div style="font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; margin-bottom: 10px;">Recent AI Detection Events (E:\NVR)</div>
+              <div id="pv-events-list" style="font-size: 0.8rem; color: #94a3b8;">Loading AI event log...</div>
+            </div>
+          </div>
         </div>
           </div>
   </main>
@@ -496,9 +538,9 @@
           <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.0.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 47,025 Lines of Code (HTML: 28,642 lines | CSS: 7,863 lines | JS: 10,519 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 52,659 Lines of Code (HTML: 34,276 lines | CSS: 7,863 lines | JS: 10,519 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">47,025</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">52,659</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -2720,6 +2762,7 @@
   </div>
   <script src="app.js?v=3.0.0"></script>
   <script src="penny-timeline.js?v=3.0.0"></script>
+  <script src="penny-vision.js?v=3.0.0"></script>
   <script src="command-palette.js?v=3.0.0"></script>
 </body>
 </html>
