@@ -97,6 +97,7 @@
     { id: 'nav-ops', group: 'Navigate', title: 'Ops Deck, AGY Console & Chaos Lab', sub: 'Embedded Antigravity console, logs & disaster fault simulation', keywords: 'ops agy console chaos logs terminal', run: function () { navTo('ops.html'); } },
     { id: 'nav-gpus', group: 'Navigate', title: 'GPU & High-VRAM Price Tracker', sub: 'Live Canadian $/GB VRAM rankings, open-box deals & 32GB AI build blueprint', keywords: 'gpu vram price deals rtx rx p100 mi50 32gb ai tracker', run: function () { navTo('gpus.html'); } },
     { id: 'nav-vault', group: 'Navigate', title: 'VaultKeep Bookmark & Snapshot Vault', sub: 'SQLite FTS5 read-it-later archive, auto-tagging & full-page snapshots (NUC :8098)', keywords: 'vault karakeep bookmark read later snapshot archive search links', run: function () { navTo('vault.html'); } },
+    { id: 'nav-sensors', group: 'Navigate', title: 'Homelab Sensor Dashboard (PRTG / Live)', sub: '31 live ping/HTTP/TCP/disk/CPU sensors, 24h sparklines & PRTG merge bridge', keywords: 'prtg sensors monitor health ping http disk cpu alerts sparkline', run: function () { navTo('sensors.html'); } },
 
     // Live Actions
     { id: 'act-heal', group: 'Actions', title: 'Run NUC Symlink Self-Heal Scan', sub: 'Triggers Homelab-Storage-Intelligence (-HealSymlinks) on NUC', keywords: 'heal repair symlink storage scan', run: function () { postGatewayAction('/api/storage/heal-symlinks', {}, 'Unable to trigger symlink self-heal.'); } },
