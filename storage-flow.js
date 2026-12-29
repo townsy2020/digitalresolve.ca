@@ -645,10 +645,15 @@
     const smb = t.qnap_smb || {};
     const smbTotalGB = validNonNegNum(smb.totalGB);
     const smbFreeGB = validNonNegNum(smb.freeGB);
+    const smbUsedGB = (smbTotalGB !== null && smbFreeGB !== null) ? Math.max(0, smbTotalGB - smbFreeGB) : null;
+    const smbUsedPct = (smbTotalGB !== null && smbTotalGB > 0 && smbUsedGB !== null) ? Math.round((smbUsedGB / smbTotalGB) * 1000) / 10 : null;
     setText('node-tag-qnap-smb', smbTotalGB !== null && smbTotalGB > 0 ? fmtGB(smbTotalGB) : '--');
     const smbTagEl = document.getElementById('node-tag-qnap-smb');
     if (smbTagEl) smbTagEl.className = 'storage-node-tag ' + (smb.online && smbTotalGB !== null && smbTotalGB > 0 ? 'ok' : 'info');
-    setText('node-meta-qnap-smb', `${safeStr(smb.shareName ? ('SMB Share (' + smb.shareName + ')') : null, 'SMB Share (Q:)')} • ${smbFreeGB !== null ? fmtGB(smbFreeGB) + ' Free' : '--'}`);
+    const smbCapSummary = (smbUsedGB !== null && smbUsedPct !== null && smbFreeGB !== null)
+      ? `${fmtGB(smbUsedGB)} Used (${smbUsedPct}%) • ${fmtGB(smbFreeGB)} Free`
+      : (smbFreeGB !== null ? `${fmtGB(smbFreeGB)} Free` : '--');
+    setText('node-meta-qnap-smb', `${safeStr(smb.shareName ? ('SMB Share (' + smb.shareName + ')') : null, 'SMB Share (Q:)')} • ${smbCapSummary}`);
 
     const iNuc = t.qnap_iscsi_nuc || {};
     const iNucTotalGB = validNonNegNum(iNuc.totalGB);

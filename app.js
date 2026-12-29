@@ -208,7 +208,7 @@
 
       const baseHtmlLines = 37216;
       const baseCssLines = 7898;
-      const baseJsLines = 10654;
+      const baseJsLines = 10659;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
