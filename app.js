@@ -208,7 +208,7 @@
 
       const baseHtmlLines = 37216;
       const baseCssLines = 7898;
-      const baseJsLines = 10647;
+      const baseJsLines = 10654;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -8851,19 +8851,26 @@
         if (warmFeeder) updateFeederUI(warmFeeder);
       }
       const reqSeq = ++_feederSeq;
-      const ctrl = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined;
-      const reqPromise = fetch(`${GATEWAY}/api/feeder/status`, { credentials: 'include', signal: ctrl })
-        .then(r => r.ok ? r.json() : null)
+      const handleFeederPayload = (data) => {
+        if (reqSeq !== _feederSeq) return null;
+        if (data && data.status === 'success' && data.feeder) {
+          try { localStorage.setItem('dr_feeder_cache', JSON.stringify({ ts: Date.now(), feeder: data.feeder })); } catch(e) {}
+          updateFeederUI(data.feeder);
+          return data;
+        }
+        throw new Error('Feeder status endpoint returned non-success');
+      };
+      const reqPromise = _fetchJsonTimeout('https://wake-lan.digitalresolve.ca/api/feeder/status', { credentials: 'omit' }, 3000)
         .then(data => {
-          if (reqSeq !== _feederSeq) return null;
-          if (data && data.status === 'success' && data.feeder) {
-            try { localStorage.setItem('dr_feeder_cache', JSON.stringify({ ts: Date.now(), feeder: data.feeder })); } catch(e) {}
-            updateFeederUI(data.feeder);
-            return data;
-          } else {
-            throw new Error('Feeder status endpoint returned non-success');
+          if (!data || data.status !== 'success' || !data.feeder) {
+            throw new Error('LAN feeder status endpoint returned non-success');
           }
+          return handleFeederPayload(data);
         })
+        .catch(() =>
+          _fetchJsonTimeout(`${GATEWAY}/api/feeder/status`, { credentials: 'include' }, 8000)
+            .then(handleFeederPayload)
+        )
         .catch(() => {
           if (reqSeq !== _feederSeq) return null;
           const isHttps = typeof window !== 'undefined' && window.location && window.location.protocol === 'https:';
