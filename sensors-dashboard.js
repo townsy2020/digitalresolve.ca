@@ -190,6 +190,236 @@
     }
   }
 
+  function fmtTB(gb) {
+    var v = Number(gb || 0);
+    return (v >= 1000) ? ((v / 1024).toFixed(2) + ' TB') : (v.toFixed(1) + ' GB');
+  }
+
+  function storageBarColor(pct) {
+    if (pct < 15) return '#ef4444';
+    if (pct < 30) return '#f59e0b';
+    return '#10b981';
+  }
+
+  function fmtSpeed(kbs) {
+    var v = Number(kbs || 0);
+    return (v >= 1024) ? ((v / 1024).toFixed(2) + ' MB/s') : (v.toFixed(1) + ' KB/s');
+  }
+
+  function renderQbitPanel() {
+    var panel = document.getElementById('sns-qbit-panel');
+    if (!panel) return;
+    var q = state.data && state.data.qbitSummary;
+    if (!q) {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+
+    var online = !!q.online;
+    var active = Number(q.activeDownloads || 0);
+    var target = Number(q.targetActive || 4);
+    var stalled = Number(q.stalledDownloads || 0);
+    var dlKBs = Number(q.dlSpeedKBs || 0);
+    var ulKBs = Number(q.ulSpeedKBs || 0);
+    var total = Number(q.totalTorrents || 0);
+
+    var isHealthy = online && active >= target && stalled === 0;
+    var badgeCls = !online ? 'down' : (isHealthy ? 'ok' : 'warn');
+    var badgeTxt = !online ? 'OFFLINE' : (isHealthy ? 'HEALTHY' : 'FLAG');
+    panel.className = 'sns-qbit-panel' + (!online ? ' is-down' : (!isHealthy ? ' is-warn' : ''));
+
+    var segTotal = Math.max(target, Math.min(8, active));
+    var segOnCls = !online ? 'on-down' : (active >= target ? 'on-ok' : (active > 0 ? 'on-warn' : 'on-down'));
+    var segsHtml = '';
+    for (var i = 0; i < segTotal; i++) {
+      segsHtml += '<div class="sns-qb-seg' + (i < active ? (' ' + segOnCls) : '') + '"></div>';
+    }
+    var activeColor = !online ? '#f87171' : (active >= target ? '#34d399' : '#fbbf24');
+
+    var dlMBs = dlKBs / 1024;
+    var dlPct = Math.max(0, Math.min(100, (dlMBs / 20) * 100));
+    var stallCls = (!online || stalled > 0) ? 'bad' : 'ok';
+    var stallTxt = !online ? 'Offline' : (stalled + ' Stalled');
+
+    var vips = Array.isArray(q.vipActive) ? q.vipActive : [];
+    var vipHtml = '';
+    if (!online) {
+      vipHtml = '<div class="sns-qb-sub" style="color:#f87171;">qBittorrent API unreachable (:8081)</div>';
+    } else if (!vips.length) {
+      vipHtml = '<div class="sns-qb-sub" style="color:#34d399;font-weight:600;">All VIP downloads complete</div>';
+    } else {
+      vipHtml = '<div class="sns-qb-vip-list">' + vips.map(function (v) {
+        var pct = Math.max(0, Math.min(100, Number(v.progress || 0)));
+        var st = String(v.state || '');
+        var isStalled = /stalled|queued/i.test(st);
+        return '<div class="sns-qb-vip-item">' +
+          '<div class="sns-qb-vip-top">' +
+            '<span class="sns-qb-vip-name" title="' + esc(v.name) + '">' + esc(v.name) + '</span>' +
+            '<span class="sns-qb-vip-state mono' + (isStalled ? ' stalled' : '') + '">' + esc(st || 'DL') + '</span>' +
+          '</div>' +
+          '<div class="sns-qb-vip-bar"><div class="sns-qb-vip-fill" style="width:' + Math.max(2, pct).toFixed(1) + '%"></div></div>' +
+          '<div class="sns-qb-vip-meta mono"><span>' + pct.toFixed(1) + '%</span><span>' + esc(fmtSpeed(v.dlKBs)) + '</span></div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="sns-qb-head">' +
+        '<div class="sns-qb-title-wrap">' +
+          '<h2 class="sns-qb-title">BitTorrent Swarm &amp; VIP Downloads</h2>' +
+          '<span class="sns-qb-badge mono ' + badgeCls + '">' + badgeTxt + '</span>' +
+          '<span class="sns-qb-alert mono">' + esc(q.alertMsg || '') + '</span>' +
+        '</div>' +
+        '<div class="sns-qb-actions">' +
+          '<a href="https://torrents-lan.digitalresolve.ca/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:0.74rem;padding:4px 10px;">Open qBittorrent &nearr;</a>' +
+        '</div>' +
+      '</div>' +
+      '<div class="sns-qb-grid">' +
+        '<div class="sns-qb-card">' +
+          '<div class="sns-qb-kicker"><span>Active Downloads Target</span><span class="mono">' + esc(total) + ' total</span></div>' +
+          '<div class="sns-qb-big mono" style="color:' + activeColor + '">' + esc(active) + ' / ' + esc(target) + ' min</div>' +
+          '<div class="sns-qb-segs" aria-label="Active downloads gauge">' + segsHtml + '</div>' +
+          '<div class="sns-qb-sub">Minimum 4 concurrent active downloads enforced (forcedDL / downloading / metaDL)</div>' +
+        '</div>' +
+        '<div class="sns-qb-card">' +
+          '<div class="sns-qb-kicker"><span>Stalled &amp; Swarm Speed</span><span class="mono">Cap 20 MB/s</span></div>' +
+          '<div class="sns-qb-stall-row">' +
+            '<span class="sns-qb-stall-pill mono ' + stallCls + '">' + esc(stallTxt) + '</span>' +
+            '<span class="mono" style="font-size:1.05rem;font-weight:800;color:#38bdf8;">' + esc(dlMBs.toFixed(2)) + ' MB/s</span>' +
+          '</div>' +
+          '<div class="sns-qb-spd-track"><div class="sns-qb-spd-fill" style="width:' + dlPct.toFixed(1) + '%"></div></div>' +
+          '<div class="sns-qb-sub mono">DL: ' + esc(fmtSpeed(dlKBs)) + ' &bull; UL: ' + esc(fmtSpeed(ulKBs)) + '</div>' +
+        '</div>' +
+        '<div class="sns-qb-card">' +
+          '<div class="sns-qb-kicker"><span>VIP: tabby noname</span><span class="mono">' + esc(vips.length) + ' active</span></div>' +
+          vipHtml +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderStoragePanel() {
+    var panel = document.getElementById('sns-storage-panel');
+    if (!panel) return;
+    var ss = state.data && state.data.storageSummary;
+    if (!ss || !ss.overall || !Array.isArray(ss.nodes)) {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+    var ov = ss.overall;
+    var freePct = Number(ov.freePct || 0);
+    var r = 52;
+    var circ = 2 * Math.PI * r;
+    var dash = (Math.max(0, Math.min(100, freePct)) / 100) * circ;
+    var ringColor = storageBarColor(freePct);
+    var nodeColors = { nuc: '#38bdf8', desktop: '#10b981', qnap: '#f59e0b' };
+
+    var pillsHtml = ss.nodes.map(function (n) {
+      var col = nodeColors[n.id] || '#38bdf8';
+      var shortLbl = n.id === 'nuc' ? 'NUC' : (n.id === 'desktop' ? 'Desktop' : 'QNAP');
+      return '<span class="sns-sp-pill mono"><span class="sns-sp-dot" style="background:' + col + '"></span>' +
+        esc(shortLbl) + ': ' + esc(fmtTB(n.freeGB)) + '</span>';
+    }).join('');
+
+    var donutCard =
+      '<div class="sns-sp-card">' +
+        '<div class="sns-sp-donut-wrap">' +
+          '<svg viewBox="0 0 132 132" width="124" height="124" style="flex-shrink:0" aria-label="Overall Free Storage Ring">' +
+            '<circle cx="66" cy="66" r="' + r + '" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="13" />' +
+            '<circle cx="66" cy="66" r="' + r + '" fill="none" stroke="' + ringColor + '" stroke-width="13" stroke-linecap="round" ' +
+              'stroke-dasharray="' + dash.toFixed(1) + ' ' + circ.toFixed(1) + '" transform="rotate(-90 66 66)" />' +
+            '<text x="66" y="63" text-anchor="middle" fill="#f8fafc" font-size="21" font-weight="800" class="mono">' + freePct.toFixed(1) + '%</text>' +
+            '<text x="66" y="81" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">FREE</text>' +
+          '</svg>' +
+          '<div class="sns-sp-donut-meta">' +
+            '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.55px;color:#94a3b8;font-weight:700;">Overall Free Storage</div>' +
+            '<div class="sns-sp-big-tb mono">' + esc((Number(ov.freeGB || 0) / 1024).toFixed(2)) + ' TB Free</div>' +
+            '<div class="sns-sp-big-sub mono">of ' + esc((Number(ov.totalGB || 0) / 1024).toFixed(2)) + ' TB Total (' + esc((Number(ov.usedGB || 0) / 1024).toFixed(2)) + ' TB Used)</div>' +
+            '<div class="sns-sp-pills">' + pillsHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var nodesHtml = ss.nodes.map(function (n) {
+      var sleepTag = (n.id === 'desktop' && n.online === false) ? '<span class="sns-sp-badge">Asleep (Cached)</span>' : '';
+      var drvsHtml = (n.drives || []).map(function (drv) {
+        var fp = Number(drv.freePct || 0);
+        var fc = storageBarColor(fp);
+        return '<div class="sns-sp-drv">' +
+          '<div class="sns-sp-drv-top">' +
+            '<span class="sns-sp-drv-lbl">' + esc(drv.label) + '</span>' +
+            '<span class="mono" style="color:' + fc + '">' + esc(Number(drv.freeGB || 0).toFixed(1)) + ' / ' + esc(Number(drv.totalGB || 0).toFixed(0)) + ' GB (' + fp.toFixed(1) + '%)</span>' +
+          '</div>' +
+          '<div class="sns-sp-track"><div class="sns-sp-fill" style="width:' + Math.max(2, Math.min(100, fp)).toFixed(1) + '%;background:' + fc + '"></div></div>' +
+        '</div>';
+      }).join('');
+      return '<div class="sns-sp-node">' +
+        '<div class="sns-sp-node-hdr"><span>' + esc(n.name) + ' ' + sleepTag + '</span><span class="mono" style="color:#7dd3fc">' + esc(fmtTB(n.freeGB)) + ' free (' + Number(n.freePct || 0).toFixed(1) + '%)</span></div>' +
+        drvsHtml +
+      '</div>';
+    }).join('');
+
+    var hist = Array.isArray(ss.history) ? ss.history : [];
+    var histHtml = '';
+    if (hist.length >= 2) {
+      var vals = hist.map(function (h) { return Number(h.totalFreeGB || 0) / 1024; });
+      var mn = Math.min.apply(null, vals);
+      var mx = Math.max.apply(null, vals);
+      var span = (mx - mn) || 0.5;
+      var w = 720, h = 92, padX = 22, padY = 14;
+      var coords = vals.map(function (v, idx) {
+        var x = padX + (idx / (vals.length - 1)) * (w - padX * 2);
+        var y = h - padY - ((v - mn) / span) * (h - padY * 2);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+      var areaPts = padX + ',' + (h - padY) + ' ' + coords + ' ' + (w - padX) + ',' + (h - padY);
+      var dots = vals.map(function (v, idx) {
+        var x = padX + (idx / (vals.length - 1)) * (w - padX * 2);
+        var y = h - padY - ((v - mn) / span) * (h - padY * 2);
+        return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3" fill="#38bdf8" />';
+      }).join('');
+      histHtml = '<div class="sns-sp-hist">' +
+        '<div class="sns-sp-hist-hdr"><strong style="color:#f8fafc">30-Day Free Storage Trend (TB)</strong><span class="mono">' + esc(hist[0].day) + ' &rarr; ' + esc(hist[hist.length - 1].day) + ' (' + hist.length + 'd) &bull; Min ' + mn.toFixed(2) + ' TB / Max ' + mx.toFixed(2) + ' TB</span></div>' +
+        '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="92" preserveAspectRatio="none" aria-label="Free Storage Trend">' +
+          '<polygon points="' + areaPts + '" fill="rgba(56,189,248,0.16)" />' +
+          '<polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="' + coords + '" />' +
+          dots +
+        '</svg>' +
+      '</div>';
+    } else {
+      var totF = Number(ov.freeGB || 0) || 1;
+      var segs = ss.nodes.map(function (n) {
+        var pct = Math.max(0, Number(n.freeGB || 0) / totF * 100);
+        var col = nodeColors[n.id] || '#38bdf8';
+        return '<div style="width:' + pct.toFixed(1) + '%;background:' + col + '" title="' + esc(n.name + ': ' + Number(n.freeGB || 0).toFixed(1) + ' GB') + '"></div>';
+      }).join('');
+      var leg = ss.nodes.map(function (n) {
+        var pct = Number(n.freeGB || 0) / totF * 100;
+        var col = nodeColors[n.id] || '#38bdf8';
+        return '<span class="mono" style="display:inline-flex;align-items:center;gap:5px"><span class="sns-sp-dot" style="background:' + col + '"></span>' +
+          esc(n.name) + ': ' + Number(n.freeGB || 0).toFixed(1) + ' GB (' + pct.toFixed(1) + '%)</span>';
+      }).join('');
+      var dy = (hist[0] && hist[0].day) ? hist[0].day : 'today';
+      histHtml = '<div class="sns-sp-hist">' +
+        '<div class="sns-sp-hist-hdr"><strong style="color:#f8fafc">Free Storage Share by Node</strong><span class="mono">Tracking daily 30-day trend (Day 1 recorded &bull; ' + esc(dy) + ')</span></div>' +
+        '<div class="sns-sp-comp-bar">' + segs + '</div>' +
+        '<div class="sns-sp-comp-leg">' + leg + '</div>' +
+      '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="sns-sp-head">' +
+        '<h2 class="sns-sp-title">Homelab Storage Capacity &amp; Free Space</h2>' +
+        '<span class="sns-sp-sub mono">NUC + Desktop + QNAP RAID5 &bull; Green &ge;30% | Amber 15-29% | Red &lt;15%</span>' +
+      '</div>' +
+      '<div class="sns-sp-grid">' +
+        donutCard +
+        '<div class="sns-sp-card"><div class="sns-sp-nodes">' + nodesHtml + '</div></div>' +
+      '</div>' +
+      histHtml;
+  }
+
   function renderFilterPills() {
     var host = document.getElementById('sns-filter-pills');
     if (!host || !state.data) return;
@@ -336,6 +566,8 @@
       }
     }
     renderKpisAndBanner();
+    renderQbitPanel();
+    renderStoragePanel();
     renderFilterPills();
     renderDevices();
   }
@@ -376,6 +608,77 @@
         btnAuto.setAttribute('aria-pressed', String(state.autoRefresh));
       });
     }
+
+    var wbClockTimer = null;
+    var wbEnteredFullscreen = false;
+
+    function updateWallboardClock() {
+      var clk = document.getElementById('sns-wallboard-clock');
+      if (!clk) return;
+      try {
+        clk.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch (_e) {
+        clk.textContent = new Date().toTimeString().slice(0, 8);
+      }
+    }
+
+    function setWallboardMode(active) {
+      if (active) {
+        document.body.classList.add('sns-wallboard');
+        updateWallboardClock();
+        if (!wbClockTimer) {
+          wbClockTimer = setInterval(updateWallboardClock, 1000);
+        }
+        try {
+          if (document.documentElement && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            var p = document.documentElement.requestFullscreen();
+            if (p && typeof p.then === 'function') {
+              p.then(function () { wbEnteredFullscreen = true; }).catch(function () { wbEnteredFullscreen = false; });
+            }
+          }
+        } catch (_e) {
+          wbEnteredFullscreen = false;
+        }
+      } else {
+        document.body.classList.remove('sns-wallboard');
+        wbEnteredFullscreen = false;
+        if (wbClockTimer) {
+          clearInterval(wbClockTimer);
+          wbClockTimer = null;
+        }
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            var ep = document.exitFullscreen();
+            if (ep && typeof ep.catch === 'function') ep.catch(function () {});
+          }
+        } catch (_e2) {}
+      }
+    }
+
+    var btnWallboard = document.getElementById('sns-btn-wallboard');
+    if (btnWallboard) {
+      btnWallboard.addEventListener('click', function () {
+        setWallboardMode(!document.body.classList.contains('sns-wallboard'));
+      });
+    }
+    var btnExitWallboard = document.getElementById('sns-btn-exit-wallboard');
+    if (btnExitWallboard) {
+      btnExitWallboard.addEventListener('click', function () {
+        setWallboardMode(false);
+      });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && document.body.classList.contains('sns-wallboard')) {
+        setWallboardMode(false);
+      }
+    });
+    document.addEventListener('fullscreenchange', function () {
+      if (document.fullscreenElement) {
+        wbEnteredFullscreen = true;
+      } else if (wbEnteredFullscreen && document.body.classList.contains('sns-wallboard')) {
+        setWallboardMode(false);
+      }
+    });
   }
 
   function initSensorsDashboard() {

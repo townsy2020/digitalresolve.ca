@@ -98,6 +98,116 @@
       .sns-s-valwrap { min-width: 78px; }
       .sns-input { width: 100%; min-width: 0; }
     }
+    .sns-storage-panel { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 10px; padding: 16px 18px; margin-bottom: 20px; }
+    .sns-sp-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
+    .sns-sp-title { font-size: 0.96rem; font-weight: 800; color: #f8fafc; margin: 0; }
+    .sns-sp-sub { font-size: 0.73rem; color: #94a3b8; }
+    .sns-sp-grid { display: grid; grid-template-columns: minmax(270px, 345px) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+    .sns-sp-card { background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 14px 15px; min-width: 0; }
+    .sns-sp-donut-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .sns-sp-donut-meta { min-width: 0; flex: 1; }
+    .sns-sp-big-tb { font-size: 1.48rem; font-weight: 800; color: #34d399; line-height: 1.15; }
+    .sns-sp-big-sub { font-size: 0.74rem; color: #94a3b8; margin-top: 3px; }
+    .sns-sp-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .sns-sp-pill { font-size: 0.7rem; padding: 4px 8px; border-radius: 7px; background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255,255,255,0.08); color: #e2e8f0; display: inline-flex; align-items: center; gap: 5px; }
+    .sns-sp-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .sns-sp-nodes { display: flex; flex-direction: column; gap: 12px; }
+    .sns-sp-node { display: flex; flex-direction: column; gap: 6px; }
+    .sns-sp-node-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.77rem; font-weight: 700; color: #f8fafc; }
+    .sns-sp-badge { font-size: 0.65rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(100,116,139,0.25); color: #94a3b8; }
+    .sns-sp-drv { display: flex; flex-direction: column; gap: 3px; }
+    .sns-sp-drv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.72rem; color: #94a3b8; }
+    .sns-sp-drv-lbl { color: #e2e8f0; font-weight: 600; }
+    .sns-sp-track { height: 8px; width: 100%; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .sns-sp-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .sns-sp-hist { margin-top: 14px; background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 12px 15px; }
+    .sns-sp-hist-hdr { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.74rem; color: #94a3b8; margin-bottom: 8px; }
+    .sns-sp-comp-bar { display: flex; height: 14px; width: 100%; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.06); }
+    .sns-sp-comp-leg { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 0.72rem; color: #e2e8f0; }
+    @media (max-width: 900px) {
+      .sns-sp-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .sns-storage-panel { padding: 13px 12px; }
+      .sns-sp-donut-wrap { justify-content: center; text-align: center; }
+      .sns-sp-pills { justify-content: center; }
+    }
+    .sns-qbit-panel { background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; min-width: 0; }
+    .sns-qbit-panel.is-warn { border-color: rgba(245, 158, 11, 0.45); }
+    .sns-qbit-panel.is-down { border-color: rgba(239, 68, 68, 0.5); }
+    .sns-qb-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
+    .sns-qb-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; min-width: 0; }
+    .sns-qb-title { font-size: 0.96rem; font-weight: 800; color: #f8fafc; margin: 0; }
+    .sns-qb-badge { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.5px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }
+    .sns-qb-badge.ok { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); box-shadow: 0 0 10px rgba(16, 185, 129, 0.2); }
+    .sns-qb-badge.warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); box-shadow: 0 0 10px rgba(245, 158, 11, 0.22); }
+    .sns-qb-badge.down { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.5); box-shadow: 0 0 10px rgba(239, 68, 68, 0.22); }
+    .sns-qb-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .sns-qb-alert { font-size: 0.74rem; color: #cbd5e1; }
+    .sns-qb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .sns-qb-card { background: rgba(2, 6, 23, 0.74); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 13px 14px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+    .sns-qb-kicker { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.55px; color: #94a3b8; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .sns-qb-big { font-size: 1.42rem; font-weight: 800; line-height: 1.15; color: #f8fafc; }
+    .sns-qb-segs { display: flex; gap: 5px; align-items: center; width: 100%; }
+    .sns-qb-seg { flex: 1; height: 11px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.06); min-width: 0; }
+    .sns-qb-seg.on-ok { background: linear-gradient(90deg, #10b981, #34d399); border-color: rgba(52,211,153,0.6); box-shadow: 0 0 8px rgba(16,185,129,0.45); }
+    .sns-qb-seg.on-warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); border-color: rgba(251,191,36,0.65); box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+    .sns-qb-seg.on-down { background: linear-gradient(90deg, #ef4444, #f87171); border-color: rgba(248,113,113,0.65); box-shadow: 0 0 8px rgba(239,68,68,0.4); }
+    .sns-qb-sub { font-size: 0.72rem; color: #94a3b8; line-height: 1.35; }
+    .sns-qb-stall-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sns-qb-stall-pill { font-size: 0.85rem; font-weight: 800; padding: 4px 10px; border-radius: 7px; }
+    .sns-qb-stall-pill.ok { background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .sns-qb-stall-pill.bad { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.48); box-shadow: 0 0 8px rgba(239,68,68,0.25); }
+    .sns-qb-spd-track { height: 9px; width: 100%; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .sns-qb-spd-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.35s ease; }
+    .sns-qb-vip-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .sns-qb-vip-item { display: flex; flex-direction: column; gap: 4px; background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.06); border-radius: 7px; padding: 7px 9px; min-width: 0; }
+    .sns-qb-vip-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+    .sns-qb-vip-name { font-size: 0.73rem; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+    .sns-qb-vip-state { font-size: 0.63rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); flex-shrink: 0; }
+    .sns-qb-vip-state.stalled { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.4); }
+    .sns-qb-vip-bar { height: 6px; width: 100%; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .sns-qb-vip-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #a855f7, #38bdf8); transition: width 0.35s ease; }
+    .sns-qb-vip-meta { display: flex; justify-content: space-between; font-size: 0.68rem; color: #94a3b8; }
+    @media (max-width: 768px) {
+      .sns-qb-grid { grid-template-columns: 1fr; }
+      .sns-qbit-panel { padding: 13px 12px; }
+    }
+    #sns-wallboard-bar {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 16px;
+      z-index: 9999;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(10px);
+    }
+    .sns-wb-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; flex-shrink: 0; }
+    .sns-wb-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: #7dd3fc; }
+    .sns-wb-clock { font-size: 0.78rem; font-weight: 700; color: #f8fafc; }
+    body.sns-wallboard #site-header,
+    body.sns-wallboard .footer,
+    body.sns-wallboard .section-header,
+    body.sns-wallboard #btn-floating-top,
+    body.sns-wallboard #sns-prtg-banner {
+      display: none !important;
+    }
+    body.sns-wallboard #main-content {
+      padding-top: 12px !important;
+    }
+    body.sns-wallboard #main-content .container {
+      max-width: 1920px !important;
+      padding: 14px 20px !important;
+    }
+    body.sns-wallboard #sns-wallboard-bar {
+      display: flex;
+    }
   </style>
 </head>
 <body id="top">
@@ -448,6 +558,9 @@
         </div>
       </div>
 
+      <!-- BitTorrent Swarm & VIP Downloads Panel -->
+      <section class="sns-qbit-panel" id="sns-qbit-panel" aria-label="BitTorrent Swarm and VIP Downloads" style="display: none;"></section>
+
       <!-- PRTG Integration Status Banner -->
       <div class="sns-prtg-banner" id="sns-prtg-banner">
         <div class="sns-prtg-left">
@@ -459,10 +572,14 @@
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <span class="item-tag" id="sns-prtg-tag">Checking</span>
+          <button type="button" id="sns-btn-wallboard" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px; border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc;" title="Enter Fullscreen NOC / TV Wallboard Mode">NOC Wallboard</button>
           <a href="https://prtg-lan.digitalresolve.ca" id="sns-btn-prtg-ui" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px; display: none;">Open PRTG UI &nearr;</a>
           <a href="http://192.168.2.35:8097/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px;">Direct Engine (:8097) &nearr;</a>
         </div>
       </div>
+
+      <!-- Homelab Storage Capacity Visual Panel -->
+      <section class="sns-storage-panel" id="sns-storage-panel" aria-label="Homelab Storage Capacity" style="display: none;"></section>
 
       <!-- Controls & Device Cards -->
       <div class="control-matrix-card" style="margin-bottom: 40px; border-color: rgba(56, 189, 248, 0.32);">
@@ -2738,7 +2855,13 @@
     </div>
   </div>
   <script src="app.js?v=3.0.0"></script>
-  <script src="sensors-dashboard.js?v=3.0.2"></script>
+  <div id="sns-wallboard-bar" aria-live="polite">
+    <span class="sns-wb-dot"></span>
+    <span class="sns-wb-label">NOC Wallboard</span>
+    <span id="sns-wallboard-clock" class="sns-wb-clock mono">--:--:--</span>
+    <button type="button" id="sns-btn-exit-wallboard" class="btn btn-secondary" style="font-size: 0.72rem; padding: 3px 10px; border-color: rgba(248, 113, 113, 0.45); color: #fca5a5;">Exit Wallboard (Esc)</button>
+  </div>
+  <script src="sensors-dashboard.js?v=3.0.5"></script>
   <script src="command-palette.js?v=3.0.0"></script>
 </body>
 </html>
