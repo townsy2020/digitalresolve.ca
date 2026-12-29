@@ -4023,6 +4023,7 @@ button:disabled, .btn:disabled, .btn-secondary:disabled, .btn-control:disabled {
   }
 
   html:not(.mobile-layout) .nav-pages-group .btn-nav,
+  html:not(.mobile-layout) .nav-tools-group > .btn-nav,
   html:not(.mobile-layout) .nav-tools-group .dropdown > .btn-nav {
     padding: 5px 8px;
     font-size: 0.78rem;
@@ -6239,6 +6240,21 @@ a.btn-schematic-chip {
   height: 34px;
 }
 
+.nav-pages-group .btn-nav.btn-nav-sensors {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #6ee7b7;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.16);
+  font-weight: 700;
+}
+
+.nav-pages-group .btn-nav.btn-nav-sensors:hover {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: #34d399;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+}
+
 @media (max-width: 1320px) {
   .nav-pages-group {
     flex-wrap: wrap;
@@ -6264,6 +6280,7 @@ a.btn-schematic-chip {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
+.nav-tools-group > .btn-nav,
 .nav-tools-group .dropdown > .btn-nav {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -6273,10 +6290,26 @@ a.btn-schematic-chip {
   height: 34px;
 }
 
+.nav-tools-group > .btn-nav:hover,
 .nav-tools-group .dropdown > .btn-nav:hover {
   background: rgba(59, 130, 246, 0.22);
   border-color: #60a5fa;
   color: #ffffff !important;
+}
+
+.nav-tools-group > .btn-nav.btn-nav-sensors {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #6ee7b7 !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.18);
+  font-weight: 700;
+}
+
+.nav-tools-group > .btn-nav.btn-nav-sensors:hover {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: #34d399;
+  color: #ffffff !important;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.35);
 }
 
 /* Mobile & Responsive Support */
@@ -6304,9 +6337,11 @@ a.btn-schematic-chip {
   }
 
   html:not(.desktop-layout) .nav-container.nav-open .nav-pages-group > .btn-nav,
+  html:not(.desktop-layout) .nav-container.nav-open .nav-tools-group > .btn-nav,
   html:not(.desktop-layout) .nav-container.nav-open .nav-tools-group .dropdown,
   html:not(.desktop-layout) .nav-container.nav-open .nav-tools-group .dropdown > .btn-nav,
   html.mobile-layout .nav-container.nav-open .nav-pages-group > .btn-nav,
+  html.mobile-layout .nav-container.nav-open .nav-tools-group > .btn-nav,
   html.mobile-layout .nav-container.nav-open .nav-tools-group .dropdown,
   html.mobile-layout .nav-container.nav-open .nav-tools-group .dropdown > .btn-nav {
     width: 100% !important;

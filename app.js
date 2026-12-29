@@ -206,9 +206,9 @@
           if (mVer) mVer.textContent = activeVer;
         }
 
-      const baseHtmlLines = 37193;
-      const baseCssLines = 7863;
-      const baseJsLines = 10519;
+      const baseHtmlLines = 37216;
+      const baseCssLines = 7898;
+      const baseJsLines = 10647;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -443,92 +443,220 @@
       }
     }
 
-    function fetchTelemetryWithFallback(target) {
-      const timeoutMs = target === 'desktop' ? 10000 : 6000;
+    function _fetchJsonTimeout(url, opts, timeoutMs) {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      const reqOpts = ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts;
+      return fetch(url, reqOpts)
+        .then(r => {
+          if (tid) clearTimeout(tid);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .catch(err => {
+          if (tid) clearTimeout(tid);
+          throw err;
+        });
+    }
 
+    function _mapSensorsTelemetry(payload, target) {
+      if (!payload || !Array.isArray(payload.sensors)) {
+        throw new Error('Invalid sensors-lan payload');
+      }
+      const byId = {};
+      payload.sensors.forEach(s => { if (s && s.id) byId[s.id] = s; });
+      const isUp = s => Boolean(s && /^(up|warn)$/i.test(String(s.status || '').trim()));
+      const parseFirstNum = s => {
+        if (!s || s.value === null || s.value === undefined) return null;
+        const m = String(s.value).match(/(-?\d+(?:\.\d+)?)/);
+        return m ? safeNum(m[1], null) : null;
+      };
+      const parseFreePct = s => {
+        if (!s || s.value === null || s.value === undefined) return null;
+        const m = String(s.value).match(/(\d+(?:\.\d+)?)\s*%/);
+        return m ? safeNum(m[1], null) : null;
+      };
+      const nodes = (payload.storageSummary && Array.isArray(payload.storageSummary.nodes)) ? payload.storageSummary.nodes : [];
+
+      if (target === 'nuc') {
+        const prtgPing = byId.prtg_2078;
+        const nativePing = byId.nuc_ping;
+        if (!prtgPing && !nativePing) throw new Error('Missing NUC ping sensors');
+        const online = isUp(prtgPing) || isUp(nativePing);
+        const latencyMs = isUp(prtgPing) ? parseFirstNum(prtgPing) : (isUp(nativePing) ? parseFirstNum(nativePing) : null);
+
+        const cpuLoad = parseFirstNum(byId.nuc_cpu);
+        const ramFreePct = parseFreePct(byId.nuc_ram);
+        const vitals = (cpuLoad !== null || ramFreePct !== null) ? {
+          cpuLoad: cpuLoad !== null ? cpuLoad : null,
+          ramPercent: ramFreePct !== null ? Math.max(0, Math.min(100, Math.round(100 - ramFreePct))) : null
+        } : null;
+
+        let disk = null;
+        const nucNode = nodes.find(n => n && n.id === 'nuc');
+        const dDrive = nucNode && Array.isArray(nucNode.drives) ? nucNode.drives.find(d => d && String(d.label || '').startsWith('D:')) : null;
+        if (dDrive && safeNum(dDrive.totalGB, 0) > 0) {
+          const freeGB = safeNum(dDrive.freeGB, 0);
+          const totalGB = safeNum(dDrive.totalGB, 0);
+          const freePct = safeNum(dDrive.freePct, 0);
+          const usedPercent = Number((100 - freePct).toFixed(1));
+          disk = {
+            drive: 'D:',
+            freeGB,
+            totalGB,
+            usedGB: Number((totalGB - freeGB).toFixed(1)),
+            usedPercent,
+            display: `${freeGB} GB free of ${totalGB} GB (${usedPercent}% used)`
+          };
+        } else if (byId.nuc_disk_d) {
+          const dFreeGB = parseFirstNum(byId.nuc_disk_d);
+          const dFreePct = parseFreePct(byId.nuc_disk_d);
+          if (dFreeGB !== null) {
+            disk = {
+              drive: 'D:',
+              freeGB: dFreeGB,
+              usedPercent: dFreePct !== null ? Number((100 - dFreePct).toFixed(1)) : null,
+              display: String(byId.nuc_disk_d.value || '')
+            };
+          }
+        }
+        return { online, latencyMs, disk, vitals, torrent: null, source: 'sensors-lan' };
+      }
+
+      if (target === 'desktop') {
+        const prtgPing = byId.prtg_2098;
+        const nativePing = byId.desk_ping;
+        if (!prtgPing && !nativePing) throw new Error('Missing Desktop ping sensors');
+        const online = isUp(prtgPing) || isUp(nativePing);
+        const latencyMs = isUp(prtgPing) ? parseFirstNum(prtgPing) : (isUp(nativePing) ? parseFirstNum(nativePing) : null);
+
+        let disk = null;
+        const deskNode = nodes.find(n => n && n.id === 'desktop');
+        if (deskNode && safeNum(deskNode.totalGB, 0) > 0) {
+          const freeGB = safeNum(deskNode.freeGB, 0);
+          const totalGB = safeNum(deskNode.totalGB, 0);
+          const usedGB = safeNum(deskNode.usedGB, Number((totalGB - freeGB).toFixed(1)));
+          const freePct = safeNum(deskNode.freePct, (freeGB / totalGB) * 100);
+          disk = {
+            drive: 'C: + D: + F:',
+            freeGB,
+            totalGB,
+            usedGB,
+            usedPercent: Number((100 - freePct).toFixed(1)),
+            display: `${freeGB} GB free of ${totalGB} GB`
+          };
+        } else if (byId.desk_disk_c) {
+          const cFreeGB = parseFirstNum(byId.desk_disk_c);
+          const cFreePct = parseFreePct(byId.desk_disk_c);
+          if (cFreeGB !== null) {
+            disk = {
+              drive: 'C:',
+              freeGB: cFreeGB,
+              usedPercent: cFreePct !== null ? Number((100 - cFreePct).toFixed(1)) : null,
+              display: String(byId.desk_disk_c.value || '')
+            };
+          }
+        }
+        return { online, latencyMs, disk, vitals: null, torrent: null, source: 'sensors-lan' };
+      }
+
+      throw new Error('Unsupported target for sensors-lan fallback: ' + target);
+    }
+
+    function fetchTelemetryWithFallback(target) {
+      const timeoutMs = target === 'desktop' ? 10000 : 6000;
       const isHttps = typeof window !== 'undefined' && window.location && window.location.protocol === 'https:';
       const encodedTarget = encodeURIComponent(target);
+      const lanWakeUrl = `https://wake-lan.digitalresolve.ca/status?target=${encodedTarget}`;
+      const lanStatsUrl = 'https://wake-lan.digitalresolve.ca/stats';
+      const lanSensorsUrl = 'https://sensors-lan.digitalresolve.ca/api/sensors';
       const primaryUrl = `${GATEWAY}/status?target=${encodedTarget}`;
       const altUrl1 = `${GATEWAY}/stats`;
       const altUrl2 = isHttps ? `${GATEWAY}/uptime` : `http://192.168.2.35:8082/status?target=${encodedTarget}`;
 
       const enrichSeq = target === 'desktop' ? _statusUpdateSeq.desktop : 0;
-      return fetch(primaryUrl, ctrl ? { credentials: 'include', signal: ctrl.signal } : { credentials: 'include' })
-        .then(r => {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        })
-        .then(data => {
-          if (tid) clearTimeout(tid);
-          if (target === 'desktop' && data.online && (!data.disk || !data.vitals) && enrichSeq === _statusUpdateSeq.desktop) {
-            fetch(altUrl1, { credentials: 'include', signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(3000) : undefined })
-              .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-              .then(stats => {
-                if (enrichSeq !== _statusUpdateSeq.desktop) return;
-                if (stats && stats.desktop && stats.desktop.online !== false) {
-                  if (stats.desktop.disk) data.disk = stats.desktop.disk;
-                  if (stats.desktop.vitals) data.vitals = stats.desktop.vitals;
-                  updateStatusUI('desktop', true, safeNum(data.latencyMs, null), data.disk, data.torrent, data.vitals);
-                }
-              }).catch(() => {});
-          }
-          return data;
-        })
-        .catch(err => {
-          if (tid) clearTimeout(tid);
-          return fetch(altUrl1, { credentials: 'include', signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(4000) : undefined })
-            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      const maybeEnrichDesktop = (data, statsUrl, fetchOpts) => {
+        if (target === 'desktop' && data && data.online && (!data.disk || !data.vitals) && enrichSeq === _statusUpdateSeq.desktop) {
+          _fetchJsonTimeout(statsUrl, fetchOpts, 3000)
             .then(stats => {
-              if (stats && stats[target]) {
-                const nodeData = stats[target];
-                return {
-                  online: nodeData.online !== false,
-                  latencyMs: safeNum(nodeData.latencyMs, null),
-                  disk: nodeData.disk || (target === 'nuc' ? stats.nuc && stats.nuc.disk : null),
-                  vitals: nodeData.vitals || (target === 'nuc' ? stats.nuc && stats.nuc.vitals : null),
-                  torrent: nodeData.torrent || (target === 'nuc' ? stats.nuc && stats.nuc.swarm : null)
-                };
+              if (enrichSeq !== _statusUpdateSeq.desktop) return;
+              if (stats && stats.desktop && stats.desktop.online !== false) {
+                if (stats.desktop.disk) data.disk = stats.desktop.disk;
+                if (stats.desktop.vitals) data.vitals = stats.desktop.vitals;
+                updateStatusUI('desktop', true, safeNum(data.latencyMs, null), data.disk, data.torrent, data.vitals);
               }
-              throw err;
-            })
-            .catch(err2 => {
-              return fetch(altUrl2, { credentials: 'include', signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6000) : undefined })
-                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                .then(data2 => {
-                  if (data2 && typeof data2 === 'object') {
-                    if (data2.nodes && Array.isArray(data2.nodes)) {
-                      const node = data2.nodes.find(n => n.id === target);
-                      if (node) {
-                        return {
-                          online: /^(operational|online)$/i.test(String(node.status || '').trim()),
-                          latencyMs: null,
-                          disk: null,
-                          vitals: null,
-                          torrent: null
-                        };
-                      }
-                    }
-                    const targetNode = (data2[target] && typeof data2[target] === 'object' && data2[target].online !== undefined) ? data2[target] : null;
-                    if (targetNode || data2.online !== undefined) {
-                      const nodeData = targetNode || data2;
-                      return {
-                        online: nodeData.online !== false,
-                        latencyMs: safeNum(nodeData.latencyMs, null),
-                        disk: nodeData.disk || (target === 'nuc' ? (data2.nuc && data2.nuc.disk) : null),
-                        vitals: nodeData.vitals || (target === 'nuc' ? (data2.nuc && data2.nuc.vitals) : null),
-                        torrent: nodeData.torrent || (target === 'nuc' ? (data2.nuc && data2.nuc.swarm) : null)
-                      };
-                    }
-                  }
-                  throw new Error('Missing target telemetry in fallback response');
+            }).catch(() => {});
+        }
+        return data;
+      };
+
+      const extractStatsTarget = (stats) => {
+        if (stats && stats[target]) {
+          const nodeData = stats[target];
+          return {
+            online: nodeData.online !== false,
+            latencyMs: safeNum(nodeData.latencyMs, null),
+            disk: nodeData.disk || (target === 'nuc' ? stats.nuc && stats.nuc.disk : null),
+            vitals: nodeData.vitals || (target === 'nuc' ? stats.nuc && stats.nuc.vitals : null),
+            torrent: nodeData.torrent || (target === 'nuc' ? stats.nuc && stats.nuc.swarm : null)
+          };
+        }
+        return null;
+      };
+
+      // 1) Direct LAN gateway (zero CF Access 302, CORS+PNA enabled, ~60ms on LAN)
+      return _fetchJsonTimeout(lanWakeUrl, { credentials: 'omit' }, 2500)
+        .then(data => maybeEnrichDesktop(data, lanStatsUrl, { credentials: 'omit' }))
+        .catch(() =>
+          // 2) WAN/CF Access gateway (/status -> /stats -> /uptime)
+          _fetchJsonTimeout(primaryUrl, { credentials: 'include' }, timeoutMs)
+            .then(data => maybeEnrichDesktop(data, altUrl1, { credentials: 'include' }))
+            .catch(err =>
+              _fetchJsonTimeout(altUrl1, { credentials: 'include' }, 4000)
+                .then(stats => {
+                  const mapped = extractStatsTarget(stats);
+                  if (mapped) return mapped;
+                  throw err;
                 })
-                .catch(() => {
-                  throw err2;
-                });
-            });
-        });
+                .catch(err2 =>
+                  _fetchJsonTimeout(altUrl2, { credentials: 'include' }, 6000)
+                    .then(data2 => {
+                      if (data2 && typeof data2 === 'object') {
+                        if (data2.nodes && Array.isArray(data2.nodes)) {
+                          const node = data2.nodes.find(n => n.id === target);
+                          if (node) {
+                            return {
+                              online: /^(operational|online)$/i.test(String(node.status || '').trim()),
+                              latencyMs: null,
+                              disk: null,
+                              vitals: null,
+                              torrent: null
+                            };
+                          }
+                        }
+                        const targetNode = (data2[target] && typeof data2[target] === 'object' && data2[target].online !== undefined) ? data2[target] : null;
+                        if (targetNode || data2.online !== undefined) {
+                          const nodeData = targetNode || data2;
+                          return {
+                            online: nodeData.online !== false,
+                            latencyMs: safeNum(nodeData.latencyMs, null),
+                            disk: nodeData.disk || (target === 'nuc' ? (data2.nuc && data2.nuc.disk) : null),
+                            vitals: nodeData.vitals || (target === 'nuc' ? (data2.nuc && data2.nuc.vitals) : null),
+                            torrent: nodeData.torrent || (target === 'nuc' ? (data2.nuc && data2.nuc.swarm) : null)
+                          };
+                        }
+                      }
+                      throw new Error('Missing target telemetry in fallback response');
+                    })
+                    .catch(() =>
+                      // 3) PRTG + Native Sensor Dashboard (:8097) source-of-truth fallback on LAN
+                      _fetchJsonTimeout(lanSensorsUrl, { credentials: 'omit' }, 2500)
+                        .then(payload => _mapSensorsTelemetry(payload, target))
+                        .catch(() => { throw err2; })
+                    )
+                )
+            )
+        );
     }
     window.fetchTelemetryWithFallback = fetchTelemetryWithFallback;
 
