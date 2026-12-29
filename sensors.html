@@ -459,6 +459,7 @@
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <span class="item-tag" id="sns-prtg-tag">Checking</span>
+          <a href="https://prtg-lan.digitalresolve.ca" id="sns-btn-prtg-ui" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px; display: none;">Open PRTG UI &nearr;</a>
           <a href="http://192.168.2.35:8097/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size: 0.74rem; padding: 4px 10px;">Direct Engine (:8097) &nearr;</a>
         </div>
       </div>
@@ -481,6 +482,11 @@
           <div class="sns-pills" id="sns-filter-pills" role="group" aria-label="Filter sensor groups"></div>
           <div class="sns-controls-right">
             <input type="search" id="sns-search-input" class="sns-input" placeholder="Search sensor, device, IP..." aria-label="Search sensors">
+            <select id="sns-source-select" class="sns-select" aria-label="Filter sensor source">
+              <option value="all">Source: All</option>
+              <option value="prtg">Source: PRTG Only</option>
+              <option value="native">Source: Native Only</option>
+            </select>
             <select id="sns-sort-select" class="sns-select" aria-label="Sort sensors">
               <option value="status">Sort: Status Priority</option>
               <option value="latency">Sort: Slowest Latency</option>
@@ -2732,7 +2738,7 @@
     </div>
   </div>
   <script src="app.js?v=3.0.0"></script>
-  <script src="sensors-dashboard.js?v=3.0.1"></script>
+  <script src="sensors-dashboard.js?v=3.0.2"></script>
   <script src="command-palette.js?v=3.0.0"></script>
 </body>
 </html>

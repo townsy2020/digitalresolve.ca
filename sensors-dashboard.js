@@ -16,6 +16,7 @@
     autoRefresh: true,
     data: null,
     groupFilter: 'all',
+    sourceFilter: 'all',
     query: '',
     sort: 'status',
     timerId: null
@@ -162,6 +163,14 @@
     var bannerTitle = el('sns-prtg-title');
     var bannerSub = el('sns-prtg-sub');
     var bannerTag = el('sns-prtg-tag');
+    var prtgBtn = el('sns-btn-prtg-ui');
+    if (prtgBtn) {
+      prtgBtn.style.display = prtg.connected ? 'inline-flex' : 'none';
+      if (prtg.connected) {
+        prtgBtn.style.borderColor = 'rgba(16, 185, 129, 0.5)';
+        prtgBtn.style.color = '#6ee7b7';
+      }
+    }
     if (banner && bannerTitle && bannerSub && bannerTag) {
       if (prtg.connected) {
         banner.style.borderColor = 'rgba(16, 185, 129, 0.4)';
@@ -210,6 +219,8 @@
     var rows = state.data.sensors.filter(function (s) {
       if (state.groupFilter === 'issues' && s.status !== 'down' && s.status !== 'warn') return false;
       if (state.groupFilter !== 'all' && state.groupFilter !== 'issues' && s.group !== state.groupFilter) return false;
+      if (state.sourceFilter === 'prtg' && s.source !== 'prtg') return false;
+      if (state.sourceFilter === 'native' && s.source === 'prtg') return false;
       if (q) {
         var hay = ((s.name || '') + ' ' + (s.device || '') + ' ' + (s.group || '') + ' ' + (s.host || '') + ' ' + (s.message || '') + ' ' + (s.source || '')).toLowerCase();
         if (hay.indexOf(q) === -1) return false;
@@ -334,6 +345,13 @@
     if (search) {
       search.addEventListener('input', function () {
         state.query = search.value || '';
+        renderDevices();
+      });
+    }
+    var source = document.getElementById('sns-source-select');
+    if (source) {
+      source.addEventListener('change', function () {
+        state.sourceFilter = source.value || 'all';
         renderDevices();
       });
     }
