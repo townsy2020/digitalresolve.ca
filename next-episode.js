@@ -19,8 +19,8 @@
   };
 
   function apiBases() {
-    if (isHttps) return [GATEWAY];
-    return ['http://127.0.0.1:8082', GATEWAY];
+    if (isHttps) return ['https://wake-lan.digitalresolve.ca', GATEWAY];
+    return ['http://192.168.2.35:8082', 'https://wake-lan.digitalresolve.ca', GATEWAY];
   }
 
   async function apiRequest(path, opts) {

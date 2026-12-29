@@ -31,20 +31,20 @@
   }
 
   function getApiBases() {
-    var bases = [];
-    var host = (window.location && window.location.hostname) || '';
-    var isLocal = (host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host));
-    if (isLocal) {
-      bases.push('http://127.0.0.1:8082');
-    }
-    if (typeof window.API_BASE === 'string' && window.API_BASE) {
+    var proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
+    var isHttps = proto === 'https:';
+    var bases = isHttps
+      ? ['https://wake-lan.digitalresolve.ca', 'https://wake.digitalresolve.ca']
+      : ['http://192.168.2.35:8082', 'https://wake-lan.digitalresolve.ca', 'https://wake.digitalresolve.ca'];
+    if (typeof window !== 'undefined' && typeof window.API_BASE === 'string' && window.API_BASE) {
       var b = window.API_BASE.replace(/\/$/, '');
-      if (bases.indexOf(b) === -1) bases.push(b);
-    }
-    if (bases.indexOf('https://wake.digitalresolve.ca') === -1) {
-      bases.push('https://wake.digitalresolve.ca');
+      if (bases.indexOf(b) === -1) bases.unshift(b);
     }
     return bases;
+  }
+
+  function getCredentialsMode(url) {
+    return /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
   }
 
   async function fetchIntel() {
@@ -55,9 +55,8 @@
       var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
       try {
-        var opts = { method: 'GET', cache: 'no-store' };
+        var opts = { method: 'GET', cache: 'no-store', credentials: getCredentialsMode(url) };
         if (ctrl) opts.signal = ctrl.signal;
-        if (/^https:\/\//i.test(url)) opts.credentials = 'include';
         var res = await fetch(url, opts);
         if (tid) clearTimeout(tid);
         if (!res.ok) {
@@ -102,8 +101,7 @@
     for (var i = 0; i < bases.length; i++) {
       var url = bases[i] + '/api/storage/heal-symlinks';
       try {
-        var opts = { method: 'POST', headers: headers, body: '{}' };
-        if (/^https:\/\//i.test(url)) opts.credentials = 'include';
+        var opts = { method: 'POST', headers: headers, body: '{}', credentials: getCredentialsMode(url) };
         var res = await fetch(url, opts);
         var j = await res.json().catch(function () { return null; });
         if (res.ok && j && j.status === 'success') {

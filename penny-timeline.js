@@ -40,17 +40,17 @@
 
   function getApiBases() {
     var bases = [];
-    var host = (window.location && window.location.hostname) || '';
-    var isLocal = (host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host) || (window.location && window.location.protocol === 'file:'));
-    if (isLocal) {
-      bases.push('http://127.0.0.1:8082');
-    }
-    if (bases.indexOf('https://wake-lan.digitalresolve.ca') === -1) {
-      bases.push('https://wake-lan.digitalresolve.ca');
-    }
+    var proto = (window.location && window.location.protocol) || '';
+    var isHttps = (proto === 'https:');
     if (typeof window.API_BASE === 'string' && window.API_BASE) {
       var b = window.API_BASE.replace(/\/$/, '');
       if (bases.indexOf(b) === -1) bases.push(b);
+    }
+    if (!isHttps && bases.indexOf('http://192.168.2.35:8082') === -1) {
+      bases.push('http://192.168.2.35:8082');
+    }
+    if (bases.indexOf('https://wake-lan.digitalresolve.ca') === -1) {
+      bases.push('https://wake-lan.digitalresolve.ca');
     }
     if (bases.indexOf('https://wake.digitalresolve.ca') === -1) {
       bases.push('https://wake.digitalresolve.ca');

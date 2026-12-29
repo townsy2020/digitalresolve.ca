@@ -208,7 +208,7 @@
 
       const baseHtmlLines = 37216;
       const baseCssLines = 7898;
-      const baseJsLines = 10659;
+      const baseJsLines = 10723;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -3057,8 +3057,38 @@
       if (_agySessionInFlight) {
         return callback ? _agySessionInFlight.then(d => { callback(d); return d; }) : _agySessionInFlight;
       }
-      _agySessionInFlight = fetch(`${GATEWAY}/api/agy/session`, { credentials: 'include', signal: _fetchSig(6000) })
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      const isHttps = typeof window !== 'undefined' && window.location && window.location.protocol === 'https:';
+      const candidates = isHttps
+        ? [
+            { url: 'https://wake-lan.digitalresolve.ca/api/agy/session', credentials: 'omit' },
+            { url: `${GATEWAY}/api/agy/session`, credentials: 'include' }
+          ]
+        : [
+            { url: 'http://192.168.2.35:8082/api/agy/session', credentials: 'omit' },
+            { url: 'https://wake-lan.digitalresolve.ca/api/agy/session', credentials: 'omit' },
+            { url: `${GATEWAY}/api/agy/session`, credentials: 'include' }
+          ];
+      const tryNext = (idx) => {
+        if (idx >= candidates.length) {
+          return Promise.reject(new Error('All AGY session endpoints unavailable'));
+        }
+        const cand = candidates[idx];
+        return fetch(cand.url, { credentials: cand.credentials, cache: 'no-store', signal: _fetchSig(6000) })
+          .then(r => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (ct && ct.indexOf('application/json') === -1) throw new Error('Non-JSON response');
+            return r.text().then(txt => {
+              try {
+                return JSON.parse(txt);
+              } catch (e) {
+                throw new Error('Invalid JSON response');
+              }
+            });
+          })
+          .catch(() => tryNext(idx + 1));
+      };
+      _agySessionInFlight = tryNext(0)
         .then(data => {
           if (data) {
             const prevCid = window.AGY_SESSION_ID;
@@ -4769,8 +4799,39 @@
         if (typeof initSparklineHeartbeat === 'function') initSparklineHeartbeat();
       };
 
-      _ispHistoryInFlight = fetch(`${GATEWAY}/api/isp-health`, { credentials: 'include', signal: _fetchSig(6000) })
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      const proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
+      const isHttps = proto === 'https:';
+      const isFile = proto === 'file:';
+      const ispCandidates = isHttps
+        ? [
+            { url: 'https://wake-lan.digitalresolve.ca/api/isp-health', credentials: 'omit' },
+            { url: `${GATEWAY}/api/isp-health`, credentials: 'include' }
+          ]
+        : [
+            { url: 'http://192.168.2.35:8082/api/isp-health', credentials: 'omit' },
+            { url: 'https://wake-lan.digitalresolve.ca/api/isp-health', credentials: 'omit' },
+            { url: `${GATEWAY}/api/isp-health`, credentials: 'include' }
+          ];
+      const tryIspEndpoint = (idx) => {
+        if (idx >= ispCandidates.length) return Promise.reject(new Error('ISP gateway unavailable'));
+        const cand = ispCandidates[idx];
+        return fetch(cand.url, { credentials: cand.credentials, cache: 'no-store', signal: _fetchSig(6000) })
+          .then(r => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (ct && ct.indexOf('application/json') === -1) throw new Error('Non-JSON response');
+            return r.text().then(txt => {
+              try {
+                return JSON.parse(txt);
+              } catch (e) {
+                throw new Error('Invalid JSON response');
+              }
+            });
+          })
+          .catch(() => tryIspEndpoint(idx + 1));
+      };
+
+      _ispHistoryInFlight = tryIspEndpoint(0)
         .then(data => {
           if (reqSeq !== _ispHistorySeq) return null;
           if (data && data.status === 'success') {
@@ -4784,9 +4845,12 @@
         })
         .catch(() => {
           if (reqSeq !== _ispHistorySeq) return null;
-          // Fallback 1: Fetch static snapshot isp-health.json from apex repository
-          return fetch('isp-health.json', { signal: _fetchSig(5000) })
-            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          // Fallback 1: Fetch static snapshot isp-health.json from apex repository (skip on file://)
+          const snapPromise = isFile
+            ? Promise.reject(new Error('Skip relative fetch on file://'))
+            : fetch('isp-health.json', { signal: _fetchSig(5000) })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+          return snapPromise
             .then(sData => {
               if (reqSeq !== _ispHistorySeq) return null;
               if (sData && sData.status === 'success') {
