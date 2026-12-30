@@ -8,6 +8,7 @@
   var CONTAINER_ID = 'storage-intelligence-panel';
   var BODY_ID = 'storage-intelligence-body';
   var HEVC_CARD_ID = 'hevc-qsv-reclaim-card';
+  var BM_CARD_ID = 'baremetal-backup-card';
   var REFRESH_MS = 120000;
   var HEVC_REFRESH_MS = 30000;
   var pollTimer = null;
@@ -68,7 +69,7 @@
     return /^https:\/\/sensors\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
   }
 
-  async function fetchHevcReclaimSensor() {
+  async function fetchStorageSensors() {
     var urls = getSensorEndpoints();
     var lastErr = null;
     for (var i = 0; i < urls.length; i++) {
@@ -92,10 +93,16 @@
         var data = await res.json();
         var list = data && Array.isArray(data.sensors) ? data.sensors : null;
         if (list) {
+          var hevcSensor = null;
+          var bmSensor = null;
           for (var si = 0; si < list.length; si++) {
-            if (list[si] && list[si].id === 'homelab_hevc_reclaim') {
-              return { ok: true, sensor: list[si], url: url };
-            }
+            var item = list[si];
+            if (!item) continue;
+            if (item.id === 'homelab_hevc_reclaim') hevcSensor = item;
+            else if (item.id === 'homelab_baremetal_backup') bmSensor = item;
+          }
+          if (hevcSensor || bmSensor) {
+            return { ok: true, hevc: hevcSensor, baremetal: bmSensor, url: url };
           }
           lastErr = 'Sensor not found';
         } else {
@@ -233,6 +240,80 @@
           '</div>' +
           '<div style="display:flex;flex-direction:column;gap:5px;min-width:0;">' + rowsHtml + '</div>';
       }
+    }
+  }
+
+  function renderBareMetalBackup(sensor, errText) {
+    var card = document.getElementById(BM_CARD_ID);
+    if (!card) return;
+    var badgeEl = document.getElementById('bm-backup-status-badge');
+    var imgEl = document.getElementById('bm-backup-image-gb');
+    var hotEl = document.getElementById('bm-backup-hot-gb');
+    var drainEl = document.getElementById('bm-backup-drain-badge');
+    var runEl = document.getElementById('bm-backup-lastrun');
+    if (!badgeEl || !imgEl || !hotEl || !drainEl || !runEl) return;
+
+    if (!sensor) {
+      badgeEl.textContent = 'Unavailable';
+      badgeEl.style.background = 'rgba(245, 158, 11, 0.14)';
+      badgeEl.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+      badgeEl.style.color = '#fbbf24';
+      imgEl.textContent = 'Offline';
+      imgEl.style.color = '#94a3b8';
+      hotEl.textContent = 'Offline';
+      hotEl.style.color = '#94a3b8';
+      drainEl.textContent = 'Unknown';
+      drainEl.style.color = '#94a3b8';
+      runEl.textContent = errText ? ('Sensor offline (' + errText + ')') : 'Sensor offline';
+      runEl.style.color = '#94a3b8';
+      return;
+    }
+
+    var isWarn = sensor.status === 'warn';
+    var isDown = sensor.status === 'down';
+    if (isDown) {
+      badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#f87171;box-shadow:0 0 6px #f87171;display:inline-block;"></span>Offline';
+      badgeEl.style.background = 'rgba(239, 68, 68, 0.15)';
+      badgeEl.style.borderColor = 'rgba(239, 68, 68, 0.38)';
+      badgeEl.style.color = '#fca5a5';
+    } else if (isWarn) {
+      badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#fbbf24;box-shadow:0 0 6px #fbbf24;display:inline-block;"></span>Attention';
+      badgeEl.style.background = 'rgba(245, 158, 11, 0.15)';
+      badgeEl.style.borderColor = 'rgba(245, 158, 11, 0.38)';
+      badgeEl.style.color = '#fbbf24';
+    } else {
+      badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399;display:inline-block;"></span>Protected';
+      badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
+      badgeEl.style.borderColor = 'rgba(16, 185, 129, 0.36)';
+      badgeEl.style.color = '#6ee7b7';
+    }
+
+    var imgGb = Number(sensor.imageGB != null ? sensor.imageGB : (sensor.valueNum != null ? sensor.valueNum : 0));
+    imgEl.textContent = imgGb.toFixed(1) + ' GB';
+    imgEl.style.color = imgGb > 0 ? '#6ee7b7' : '#fbbf24';
+    imgEl.title = sensor.latestSnapshot ? ('Latest snapshot: ' + String(sensor.latestSnapshot)) : '';
+
+    var hotGb = Number(sensor.hotTierGB || 0);
+    var hotItems = Number(sensor.hotTierItems || 0);
+    hotEl.textContent = hotGb.toFixed(1) + ' GB (' + hotItems.toLocaleString() + ' items)';
+    hotEl.style.color = hotGb >= 350 ? '#fbbf24' : '#f1f5f9';
+
+    var drainOn = Boolean(sensor.preBackupDrainEnabled);
+    drainEl.innerHTML = drainOn
+      ? '<span style="display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:9999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.34);color:#6ee7b7;font-size:0.74rem;">Enabled</span>'
+      : '<span style="display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:9999px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.34);color:#fbbf24;font-size:0.74rem;">Disabled</span>';
+
+    var lastTs = sensor.lastBackupTs ? String(sensor.lastBackupTs) : '';
+    var lastStatus = sensor.lastBackupStatus ? String(sensor.lastBackupStatus) : '';
+    if (lastTs) {
+      var rel = fmtRel(lastTs);
+      runEl.textContent = lastStatus ? (rel + ' (' + lastStatus + ')') : rel;
+      runEl.title = lastTs + (sensor.latestSnapshot ? (' • ' + String(sensor.latestSnapshot)) : '');
+      runEl.style.color = lastStatus === 'success' ? '#cbd5e1' : '#fbbf24';
+    } else {
+      runEl.textContent = lastStatus ? ('No timestamp (' + lastStatus + ')') : 'Not recorded';
+      runEl.title = '';
+      runEl.style.color = '#94a3b8';
     }
   }
 
@@ -546,11 +627,13 @@
     if (fetchingHevc) return;
     fetchingHevc = true;
     try {
-      var res = await fetchHevcReclaimSensor();
+      var res = await fetchStorageSensors();
       if (res.ok) {
-        renderHevcReclaim(res.sensor, '');
+        renderHevcReclaim(res.hevc, res.hevc ? '' : 'Sensor not found');
+        renderBareMetalBackup(res.baremetal, res.baremetal ? '' : 'Sensor not found');
       } else {
         renderHevcReclaim(null, res.error);
+        renderBareMetalBackup(null, res.error);
       }
     } finally {
       fetchingHevc = false;
@@ -558,7 +641,7 @@
   }
 
   function init() {
-    if (!getIntelRoot() && !document.getElementById(HEVC_CARD_ID)) return;
+    if (!getIntelRoot() && !document.getElementById(HEVC_CARD_ID) && !document.getElementById(BM_CARD_ID)) return;
     var hevcRunBtn = document.getElementById('btn-hevc-reclaim-run');
     if (hevcRunBtn) {
       hevcRunBtn.addEventListener('click', function () { triggerHevcReclaim(hevcRunBtn); });
