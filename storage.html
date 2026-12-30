@@ -735,9 +735,12 @@
                 <div id="hevc-reclaim-sub" style="font-size: 0.74rem; color: #94a3b8; margin-top: 2px;">NUC Intel QSV hardware H.264/Remux &rarr; HEVC background reclaimer</div>
               </div>
             </div>
-            <div style="display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0;">
-              <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">GB Reclaimed</div>
-              <div id="hevc-reclaim-gb" class="mono" style="font-size: 1.35rem; font-weight: 800; color: #38bdf8; line-height: 1.15;">--</div>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+              <div style="display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0;">
+                <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">GB Reclaimed</div>
+                <div id="hevc-reclaim-gb" class="mono" style="font-size: 1.35rem; font-weight: 800; color: #38bdf8; line-height: 1.15;">--</div>
+              </div>
+              <button type="button" class="btn btn-secondary" id="btn-hevc-reclaim-run" style="font-size: 0.74rem; padding: 6px 12px; border-color: rgba(56, 189, 248, 0.35); color: #38bdf8; white-space: nowrap;">Run HEVC Reclaim Now</button>
             </div>
           </div>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, 0.07);">
@@ -754,6 +757,7 @@
               <div id="hevc-reclaim-lastrun" class="mono" style="font-size: 0.8rem; font-weight: 600; color: #cbd5e1; margin-top: 2px;">--</div>
             </div>
           </div>
+          <div id="hevc-reclaim-recent" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);"></div>
         </div>
       </section>
     </div>
@@ -771,9 +775,9 @@
           <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.0.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 56,895 Lines of Code (HTML: 38,273 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 56,899 Lines of Code (HTML: 38,277 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">56,895</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">56,899</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -2995,7 +2999,7 @@
   </div>
   <script src="app.js?v=3.0.3"></script>
   <script src="storage-flow.js?v=3.0.1"></script>
-  <script src="storage-intelligence.js?v=3.0.2"></script>
+  <script src="storage-intelligence.js?v=3.0.4"></script>
   <script src="command-palette.js?v=3.0.1"></script>
 </body>
 </html>

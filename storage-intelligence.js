@@ -12,6 +12,7 @@
   var HEVC_REFRESH_MS = 30000;
   var pollTimer = null;
   var hevcTimer = null;
+  var hevcSubmitting = false;
 
   function getIntelRoot() {
     return document.getElementById(BODY_ID) || document.getElementById(CONTAINER_ID);
@@ -132,6 +133,8 @@
     var filesEl = document.getElementById('hevc-reclaim-files');
     var curEl = document.getElementById('hevc-reclaim-current');
     var runEl = document.getElementById('hevc-reclaim-lastrun');
+    var recentEl = document.getElementById('hevc-reclaim-recent');
+    var runBtn = document.getElementById('btn-hevc-reclaim-run');
     if (!badgeEl || !gbEl || !filesEl || !curEl || !runEl) return;
 
     if (!sensor) {
@@ -145,6 +148,12 @@
       curEl.title = curEl.textContent;
       curEl.style.color = '#94a3b8';
       runEl.textContent = '--';
+      if (recentEl) {
+        recentEl.innerHTML = '<div style="font-size:0.72rem;color:#64748b;">Recent conversions unavailable while sensor is offline.</div>';
+      }
+      if (runBtn && !hevcSubmitting) {
+        runBtn.textContent = 'Run HEVC Reclaim Now';
+      }
       return;
     }
 
@@ -169,6 +178,10 @@
       badgeEl.style.color = '#6ee7b7';
     }
 
+    if (runBtn && !hevcSubmitting) {
+      runBtn.textContent = isActive ? 'Transcoding Active' : 'Run HEVC Reclaim Now';
+    }
+
     gbEl.textContent = gbText;
     gbEl.style.color = isActive ? '#38bdf8' : '#6ee7b7';
 
@@ -189,6 +202,38 @@
     }
 
     runEl.textContent = parsed.lastRun || '--';
+
+    if (recentEl) {
+      var recent = Array.isArray(sensor.recentConversions) ? sensor.recentConversions.slice(0, 5) : [];
+      if (recent.length === 0) {
+        recentEl.innerHTML = '<div style="font-size:0.72rem;color:#94a3b8;">Recent Conversions: No completed HEVC conversions logged yet.</div>';
+      } else {
+        var rowsHtml = '';
+        for (var ri = 0; ri < recent.length; ri++) {
+          var item = recent[ri] || {};
+          var itemName = String(item.name || 'video');
+          var origTxt = Number(item.origGB || 0).toFixed(2);
+          var newTxt = Number(item.newGB || 0).toFixed(2);
+          var savedTxt = Number(item.savedGB || 0).toFixed(2);
+          var pctTxt = Number(item.savedPct || 0).toFixed(1);
+          var tsTxt = item.timestamp ? (' • ' + String(item.timestamp)) : '';
+          rowsHtml +=
+            '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;padding:6px 9px;border-radius:7px;background:rgba(2,6,23,0.42);border:1px solid rgba(255,255,255,0.05);min-width:0;max-width:100%;">' +
+              '<span title="' + escapeHtml(itemName + tsTxt) + '" style="flex:1 1 180px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.74rem;font-weight:500;color:#e2e8f0;">' + escapeHtml(itemName) + '</span>' +
+              '<span style="display:inline-flex;align-items:center;gap:7px;flex-shrink:0;max-width:100%;flex-wrap:wrap;">' +
+                '<span class="mono" style="font-size:0.71rem;color:#94a3b8;white-space:nowrap;">' + origTxt + ' &rarr; ' + newTxt + ' GB</span>' +
+                '<span class="mono" style="font-size:0.69rem;font-weight:700;padding:2px 7px;border-radius:9999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.34);color:#6ee7b7;white-space:nowrap;">-' + savedTxt + ' GB (' + pctTxt + '%)</span>' +
+              '</span>' +
+            '</div>';
+        }
+        recentEl.innerHTML =
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+            '<span style="font-size:0.67rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">Recent Conversions</span>' +
+            '<span style="font-size:0.67rem;color:#64748b;">Last ' + recent.length + '</span>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:5px;min-width:0;">' + rowsHtml + '</div>';
+      }
+    }
   }
 
   async function fetchIntel() {
@@ -265,6 +310,55 @@
       btn.disabled = false;
       btn.textContent = origText;
     }, 6000);
+  }
+
+  async function triggerHevcReclaim(btn) {
+    if (!btn || hevcSubmitting) return;
+    hevcSubmitting = true;
+    btn.disabled = true;
+    var origText = btn.textContent;
+    btn.textContent = 'Starting HEVC Reclaim...';
+    var bases = getApiBases();
+    var headers = { 'Content-Type': 'application/json' };
+    if (typeof window.getAdminAuthHeaders === 'function') {
+      try {
+        var authH = window.getAdminAuthHeaders();
+        if (authH && typeof authH === 'object') {
+          Object.keys(authH).forEach(function (k) { headers[k] = authH[k]; });
+        }
+      } catch (_e) {}
+    }
+    var ok = false;
+    var alreadyRunning = false;
+    var msg = 'Unable to trigger HEVC QSV reclaimer (SSO or LAN required).';
+    for (var i = 0; i < bases.length; i++) {
+      var url = bases[i] + '/api/storage/hevc-reclaim';
+      try {
+        var opts = { method: 'POST', headers: headers, body: '{}', credentials: getCredentialsMode(url) };
+        var res = await fetch(url, opts);
+        var j = await res.json().catch(function () { return null; });
+        if (res.ok && j && j.status === 'success') {
+          ok = true;
+          alreadyRunning = Boolean(j.alreadyRunning);
+          msg = j.message || 'HEVC QSV background reclaimer started on NUC.';
+          break;
+        } else if (j && j.message) {
+          msg = j.message;
+        }
+      } catch (_err) {}
+    }
+    if (typeof window.showToast === 'function') {
+      window.showToast(ok ? 'success' : 'error', msg, '');
+    }
+    btn.textContent = ok ? (alreadyRunning ? 'Transcoding Active' : 'Reclaim Started...') : origText;
+    setTimeout(function () {
+      hevcSubmitting = false;
+      btn.disabled = false;
+      if (!ok) {
+        btn.textContent = origText;
+      }
+      loadHevcReclaim();
+    }, 3000);
   }
 
   function renderIntel(d) {
@@ -465,6 +559,10 @@
 
   function init() {
     if (!getIntelRoot() && !document.getElementById(HEVC_CARD_ID)) return;
+    var hevcRunBtn = document.getElementById('btn-hevc-reclaim-run');
+    if (hevcRunBtn) {
+      hevcRunBtn.addEventListener('click', function () { triggerHevcReclaim(hevcRunBtn); });
+    }
     loadAndRender();
     loadHevcReclaim();
     if (pollTimer) clearInterval(pollTimer);
