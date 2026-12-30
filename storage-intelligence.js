@@ -6,8 +6,16 @@
   'use strict';
 
   var CONTAINER_ID = 'storage-intelligence-panel';
+  var BODY_ID = 'storage-intelligence-body';
+  var HEVC_CARD_ID = 'hevc-qsv-reclaim-card';
   var REFRESH_MS = 120000;
+  var HEVC_REFRESH_MS = 30000;
   var pollTimer = null;
+  var hevcTimer = null;
+
+  function getIntelRoot() {
+    return document.getElementById(BODY_ID) || document.getElementById(CONTAINER_ID);
+  }
 
   function escapeHtml(s) {
     return String(s == null ? '' : s)
@@ -45,6 +53,142 @@
 
   function getCredentialsMode(url) {
     return /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
+  }
+
+  function getSensorEndpoints() {
+    var proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
+    var isHttps = proto === 'https:';
+    return isHttps
+      ? ['https://sensors-lan.digitalresolve.ca/api/sensors', 'https://sensors.digitalresolve.ca/api/sensors']
+      : ['https://sensors-lan.digitalresolve.ca/api/sensors', 'http://192.168.2.35:8097/api/sensors', 'https://sensors.digitalresolve.ca/api/sensors'];
+  }
+
+  function getSensorCredentialsMode(url) {
+    return /^https:\/\/sensors\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
+  }
+
+  async function fetchHevcReclaimSensor() {
+    var urls = getSensorEndpoints();
+    var lastErr = null;
+    for (var i = 0; i < urls.length; i++) {
+      var url = urls[i];
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 4000) : null;
+      try {
+        var opts = { method: 'GET', cache: 'no-store', credentials: getSensorCredentialsMode(url) };
+        if (ctrl) opts.signal = ctrl.signal;
+        var res = await fetch(url, opts);
+        if (tid) clearTimeout(tid);
+        if (!res.ok) {
+          lastErr = 'HTTP ' + res.status;
+          continue;
+        }
+        var ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.indexOf('application/json') === -1) {
+          lastErr = 'SSO Auth Required';
+          continue;
+        }
+        var data = await res.json();
+        var list = data && Array.isArray(data.sensors) ? data.sensors : null;
+        if (list) {
+          for (var si = 0; si < list.length; si++) {
+            if (list[si] && list[si].id === 'homelab_hevc_reclaim') {
+              return { ok: true, sensor: list[si], url: url };
+            }
+          }
+          lastErr = 'Sensor not found';
+        } else {
+          lastErr = 'Invalid sensors payload';
+        }
+      } catch (err) {
+        if (tid) clearTimeout(tid);
+        lastErr = err && err.message ? err.message : 'Network error';
+      }
+    }
+    return { ok: false, error: lastErr || 'Unavailable' };
+  }
+
+  function parseHevcMessage(msg) {
+    var raw = String(msg || '');
+    var filesMatch = raw.match(/(\d+)\s+files?\s+converted/i);
+    var filesConverted = filesMatch ? Number(filesMatch[1]) : null;
+    var transMatch = raw.match(/Transcoding:\s*([^•|\r\n]+)/i);
+    var currentFile = transMatch ? transMatch[1].trim() : '';
+    if (/^(none|idle|n\/a|--)$/i.test(currentFile)) currentFile = '';
+    var runMatch = raw.match(/Last\s*run:\s*([^•|\r\n]+)/i);
+    var lastRun = runMatch ? runMatch[1].trim() : '';
+    return {
+      filesConverted: filesConverted,
+      currentFile: currentFile,
+      lastRun: lastRun
+    };
+  }
+
+  function renderHevcReclaim(sensor, errText) {
+    var card = document.getElementById(HEVC_CARD_ID);
+    if (!card) return;
+    var badgeEl = document.getElementById('hevc-reclaim-status-badge');
+    var gbEl = document.getElementById('hevc-reclaim-gb');
+    var filesEl = document.getElementById('hevc-reclaim-files');
+    var curEl = document.getElementById('hevc-reclaim-current');
+    var runEl = document.getElementById('hevc-reclaim-lastrun');
+    if (!badgeEl || !gbEl || !filesEl || !curEl || !runEl) return;
+
+    if (!sensor) {
+      badgeEl.textContent = 'Unavailable';
+      badgeEl.style.background = 'rgba(245, 158, 11, 0.14)';
+      badgeEl.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+      badgeEl.style.color = '#fbbf24';
+      gbEl.textContent = '--';
+      filesEl.textContent = '--';
+      curEl.textContent = errText ? ('Sensor offline (' + errText + ')') : 'Sensor offline';
+      curEl.title = curEl.textContent;
+      curEl.style.color = '#94a3b8';
+      runEl.textContent = '--';
+      return;
+    }
+
+    var parsed = parseHevcMessage(sensor.message);
+    var gbText = '--';
+    if (typeof sensor.value === 'string' && /\d/.test(sensor.value)) {
+      gbText = sensor.value.trim();
+    } else if (typeof sensor.valueNum === 'number' && !isNaN(sensor.valueNum)) {
+      gbText = sensor.valueNum.toFixed(2) + ' ' + (sensor.unit || 'GB');
+    }
+
+    var isActive = Boolean(parsed.currentFile);
+    if (isActive) {
+      badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;display:inline-block;"></span>Active Transcoding';
+      badgeEl.style.background = 'rgba(56, 189, 248, 0.16)';
+      badgeEl.style.borderColor = 'rgba(56, 189, 248, 0.42)';
+      badgeEl.style.color = '#38bdf8';
+    } else {
+      badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399;display:inline-block;"></span>Ready';
+      badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
+      badgeEl.style.borderColor = 'rgba(16, 185, 129, 0.36)';
+      badgeEl.style.color = '#6ee7b7';
+    }
+
+    gbEl.textContent = gbText;
+    gbEl.style.color = isActive ? '#38bdf8' : '#6ee7b7';
+
+    if (parsed.filesConverted !== null && !isNaN(parsed.filesConverted)) {
+      filesEl.textContent = parsed.filesConverted.toLocaleString() + (parsed.filesConverted === 1 ? ' file' : ' files');
+    } else {
+      filesEl.textContent = '0 files';
+    }
+
+    if (isActive) {
+      curEl.textContent = parsed.currentFile;
+      curEl.title = parsed.currentFile;
+      curEl.style.color = '#38bdf8';
+    } else {
+      curEl.textContent = 'Idle (Queue clear)';
+      curEl.title = 'No active transcode in progress';
+      curEl.style.color = '#94a3b8';
+    }
+
+    runEl.textContent = parsed.lastRun || '--';
   }
 
   async function fetchIntel() {
@@ -124,7 +268,7 @@
   }
 
   function renderIntel(d) {
-    var root = document.getElementById(CONTAINER_ID);
+    var root = getIntelRoot();
     if (!root) return;
 
     var sym = d.symlinkHealth || {};
@@ -267,13 +411,13 @@
       '</div>';
 
     var refBtn = document.getElementById('btn-intel-refresh');
-    if (refBtn) refBtn.addEventListener('click', function () { loadAndRender(); });
+    if (refBtn) refBtn.addEventListener('click', function () { loadAndRender(); loadHevcReclaim(); });
     var healBtn = document.getElementById('btn-intel-heal');
     if (healBtn) healBtn.addEventListener('click', function () { triggerHealScan(healBtn); });
   }
 
   function renderOffline(errText) {
-    var root = document.getElementById(CONTAINER_ID);
+    var root = getIntelRoot();
     if (!root) return;
     root.innerHTML =
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
@@ -284,7 +428,7 @@
         '<button type="button" class="btn btn-secondary" id="btn-intel-retry" style="font-size:0.76rem;padding:6px 12px;">Retry</button>' +
       '</div>';
     var btn = document.getElementById('btn-intel-retry');
-    if (btn) btn.addEventListener('click', function () { loadAndRender(); });
+    if (btn) btn.addEventListener('click', function () { loadAndRender(); loadHevcReclaim(); });
   }
 
   var fetching = false;
@@ -303,17 +447,43 @@
     }
   }
 
+  var fetchingHevc = false;
+  async function loadHevcReclaim() {
+    if (fetchingHevc) return;
+    fetchingHevc = true;
+    try {
+      var res = await fetchHevcReclaimSensor();
+      if (res.ok) {
+        renderHevcReclaim(res.sensor, '');
+      } else {
+        renderHevcReclaim(null, res.error);
+      }
+    } finally {
+      fetchingHevc = false;
+    }
+  }
+
   function init() {
-    if (!document.getElementById(CONTAINER_ID)) return;
+    if (!getIntelRoot() && !document.getElementById(HEVC_CARD_ID)) return;
     loadAndRender();
+    loadHevcReclaim();
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(loadAndRender, REFRESH_MS);
+    if (hevcTimer) clearInterval(hevcTimer);
+    hevcTimer = setInterval(loadHevcReclaim, HEVC_REFRESH_MS);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-      } else if (!pollTimer) {
-        loadAndRender();
-        pollTimer = setInterval(loadAndRender, REFRESH_MS);
+        if (hevcTimer) { clearInterval(hevcTimer); hevcTimer = null; }
+      } else {
+        if (!pollTimer) {
+          loadAndRender();
+          pollTimer = setInterval(loadAndRender, REFRESH_MS);
+        }
+        if (!hevcTimer) {
+          loadHevcReclaim();
+          hevcTimer = setInterval(loadHevcReclaim, HEVC_REFRESH_MS);
+        }
       }
     });
   }

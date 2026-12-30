@@ -720,7 +720,41 @@
         </div>
       </section>
       <section class="storage-card" id="storage-intelligence-panel" aria-label="Storage Intelligence and Space Reclaimer" style="margin-top: 24px;">
-        <div style="font-size: 0.82rem; color: #94a3b8;">Loading NUC storage intelligence, symlink audit &amp; reclaim candidates...</div>
+        <div id="storage-intelligence-body" style="font-size: 0.82rem; color: #94a3b8;">Loading NUC storage intelligence, symlink audit &amp; reclaim candidates...</div>
+        <div id="hevc-qsv-reclaim-card" aria-label="HEVC QSV Reclaim Savings" style="margin-top: 16px; background: linear-gradient(135deg, rgba(15, 23, 42, 0.78), rgba(14, 116, 144, 0.14)); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 14px 16px; backdrop-filter: blur(10px);">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 220px;">
+              <div style="width: 36px; height: 36px; border-radius: 9px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #38bdf8;" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              </div>
+              <div style="min-width: 0;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span style="font-size: 0.88rem; font-weight: 700; color: #f8fafc;">HEVC QSV Reclaim Savings</span>
+                  <span id="hevc-reclaim-status-badge" style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; font-weight: 700; padding: 2px 9px; border-radius: 9999px; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1;">Syncing...</span>
+                </div>
+                <div id="hevc-reclaim-sub" style="font-size: 0.74rem; color: #94a3b8; margin-top: 2px;">NUC Intel QSV hardware H.264/Remux &rarr; HEVC background reclaimer</div>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0;">
+              <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">GB Reclaimed</div>
+              <div id="hevc-reclaim-gb" class="mono" style="font-size: 1.35rem; font-weight: 800; color: #38bdf8; line-height: 1.15;">--</div>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, 0.07);">
+            <div style="background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 8px 10px;">
+              <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase;">Files Converted</div>
+              <div id="hevc-reclaim-files" class="mono" style="font-size: 0.84rem; font-weight: 700; color: #f1f5f9; margin-top: 2px;">--</div>
+            </div>
+            <div style="background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 8px 10px; min-width: 0;">
+              <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase;">Currently Transcoding</div>
+              <div id="hevc-reclaim-current" class="mono" style="font-size: 0.78rem; font-weight: 600; color: #cbd5e1; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="--">--</div>
+            </div>
+            <div style="background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 8px 10px;">
+              <div style="font-size: 0.67rem; color: #94a3b8; text-transform: uppercase;">Last Run</div>
+              <div id="hevc-reclaim-lastrun" class="mono" style="font-size: 0.8rem; font-weight: 600; color: #cbd5e1; margin-top: 2px;">--</div>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </main>
@@ -737,9 +771,9 @@
           <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.0.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 56,861 Lines of Code (HTML: 38,239 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 56,895 Lines of Code (HTML: 38,273 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">56,861</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">56,895</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -2961,7 +2995,7 @@
   </div>
   <script src="app.js?v=3.0.3"></script>
   <script src="storage-flow.js?v=3.0.1"></script>
-  <script src="storage-intelligence.js?v=3.0.1"></script>
+  <script src="storage-intelligence.js?v=3.0.2"></script>
   <script src="command-palette.js?v=3.0.1"></script>
 </body>
 </html>
