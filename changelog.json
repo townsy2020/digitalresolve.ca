@@ -1,7 +1,30 @@
 {
-    "updatedAt":  "2026-12-27T04:14:13Z",
-    "currentVersion":  "v3.0.0",
+    "updatedAt":  "2026-12-30T20:32:10Z",
+    "currentVersion":  "v3.1.0",
     "releases":  [
+                     {
+                         "version":  "v3.1.0",
+                         "date":  "December 30, 2026",
+                         "title":  "HEVC QSV Reclaim Controls, Bare-Metal Backup Card \u0026 72/72 Pester QA Gate",
+                         "changes":  [
+                                         {
+                                             "label":  "HEVC QSV Reclaim Control \u0026 Recent Conversions",
+                                             "text":  "Added authenticated POST /api/storage/hevc-reclaim, Run HEVC Reclaim Now button, privacy-masked Recent Conversions (Last 5) table, and nightly ICQ 20 library-wide transcoding."
+                                         },
+                                         {
+                                             "label":  "Bare-Metal Backup \u0026 Hot-Tier Health Card",
+                                             "text":  "Added homelab_baremetal_backup sensor, pre-backup Jellyfin-safe C:\\Torrents-Hot auto-drain hook, and one-click Drain Hot Tier + Run Backup buttons on storage.html."
+                                         },
+                                         {
+                                             "label":  "Storage Burn-Rate Smoothing \u0026 Alert Hygiene",
+                                             "text":  "Upgraded PRTG storage forecast to 30-day Theil-Sen median slope with outlier rejection and tuned nuc_disk_d warning threshold to 20%."
+                                         },
+                                         {
+                                             "label":  "Expanded QA Harness \u0026 Briefings",
+                                             "text":  "Wired 72/72 NUC Pester QbitSlotAutomation tests into verify-all.ps1 (Layer 3b) and added HEVC + Bare-Metal Backup metrics to daily \u0026 weekly briefings."
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.0.0",
                          "date":  "December 26, 2026",

@@ -8,8 +8,8 @@
   <meta http-equiv="Expires" content="0">
   <title>Nodes - Hardware & Cluster Infrastructure</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.0.0 - Nodes - Hardware & Cluster Infrastructure">
-  <link rel="stylesheet" href="styles.css?v=3.0.1">
+  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.1.0 - Nodes - Hardware & Cluster Infrastructure">
+  <link rel="stylesheet" href="styles.css?v=3.1.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -288,7 +288,7 @@
             </button>
             <button type="button" class="btn-action-item" onclick="openChangelogModal()" title="View System Release History">
               <span class="dropdown-dot dot-2"></span>
-              <span>Release Changelog (<span id="menu-changelog-ver">v3.0.0</span>)</span>
+              <span>Release Changelog (<span id="menu-changelog-ver">v3.1.0</span>)</span>
             </button>
             <button type="button" class="btn-action-item" id="menu-sso-auth-btn" onclick="lockSSO(true, event)" title="Sign out and refresh deck behind Microsoft 365 SSO">
               <span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 6px #ef4444;"></span>
@@ -848,12 +848,12 @@
         </button>
         <button type="button" class="version-badge-btn" onclick="openChangelogModal()" title="View System Release Changelog">
           <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 6px #38bdf8;"></span>
-          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.0.0</span>
+          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.1.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 56,933 Lines of Code (HTML: 38,311 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,049 Lines of Code (HTML: 38,427 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">56,933</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,049</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -1449,10 +1449,24 @@
       </div>
 
             <div class="changelog-body">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <!-- Version v3.0.0 (Current) -->
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <!-- Version v3.1.0 (Current) -->
         <div class="changelog-entry">
           <div class="changelog-ver-header">
-            <span class="ver-tag current">v3.0.0 | Current</span>
+            <span class="ver-tag current">v3.1.0 | Current</span>
+            <span class="ver-date">December 30, 2026</span>
+          </div>
+          <h4 class="ver-title">HEVC QSV Reclaim Controls, Bare-Metal Backup Card &amp; 72/72 Pester QA Gate</h4>
+          <ul class="ver-list">
+            <li><strong>HEVC QSV Reclaim Control &amp; Recent Conversions:</strong> Added authenticated POST /api/storage/hevc-reclaim, Run HEVC Reclaim Now button, privacy-masked Recent Conversions (Last 5) table, and nightly ICQ 20 library-wide transcoding.</li>
+            <li><strong>Bare-Metal Backup &amp; Hot-Tier Health Card:</strong> Added homelab_baremetal_backup sensor, pre-backup Jellyfin-safe C:\Torrents-Hot auto-drain hook, and one-click Drain Hot Tier + Run Backup buttons on storage.html.</li>
+            <li><strong>Storage Burn-Rate Smoothing &amp; Alert Hygiene:</strong> Upgraded PRTG storage forecast to 30-day Theil-Sen median slope with outlier rejection and tuned nuc_disk_d warning threshold to 20%.</li>
+            <li><strong>Expanded QA Harness &amp; Briefings:</strong> Wired 72/72 NUC Pester QbitSlotAutomation tests into verify-all.ps1 (Layer 3b) and added HEVC + Bare-Metal Backup metrics to daily &amp; weekly briefings.</li>
+          </ul>
+        </div>
+        <!-- Version v3.0.0 -->
+        <div class="changelog-entry">
+          <div class="changelog-ver-header">
+            <span class="ver-tag">v3.0.0</span>
             <span class="ver-date">December 26, 2026</span>
           </div>
           <h4 class="ver-title">Digital Resolve v3.0.0 — Command Palette, S26 Ultra PWA, Proactive Blocker ntfy &amp; Full Homelab Intelligence</h4>
@@ -3073,7 +3087,7 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.0.3"></script>
-  <script src="command-palette.js?v=3.0.1"></script>
+  <script src="app.js?v=3.1.0"></script>
+  <script src="command-palette.js?v=3.1.0"></script>
 </body>
 </html>

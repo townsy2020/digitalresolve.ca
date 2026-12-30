@@ -14,6 +14,7 @@
   var pollTimer = null;
   var hevcTimer = null;
   var hevcSubmitting = false;
+  var bmSubmitting = { drain: false, backup: false };
 
   function getIntelRoot() {
     return document.getElementById(BODY_ID) || document.getElementById(CONTAINER_ID);
@@ -442,6 +443,95 @@
     }, 3000);
   }
 
+  async function triggerBareMetalAction(btn, cfg) {
+    if (!btn || bmSubmitting[cfg.key]) return;
+    if (cfg.confirmText && typeof window.confirm === 'function' && !window.confirm(cfg.confirmText)) {
+      return;
+    }
+    bmSubmitting[cfg.key] = true;
+    btn.disabled = true;
+    var origText = btn.textContent;
+    btn.textContent = cfg.busyText;
+    var bases = getApiBases();
+    var headers = { 'Content-Type': 'application/json' };
+    if (typeof window.getAdminAuthHeaders === 'function') {
+      try {
+        var authH = window.getAdminAuthHeaders();
+        if (authH && typeof authH === 'object') {
+          Object.keys(authH).forEach(function (k) { headers[k] = authH[k]; });
+        }
+      } catch (_e) {}
+    }
+    var ok = false;
+    var alreadyRunning = false;
+    var authRequired = false;
+    var msg = cfg.fallbackErrMsg;
+    for (var i = 0; i < bases.length; i++) {
+      var url = bases[i] + cfg.endpoint;
+      try {
+        var opts = { method: 'POST', headers: headers, body: '{}', credentials: getCredentialsMode(url) };
+        var res = await fetch(url, opts);
+        var j = await res.json().catch(function () { return null; });
+        if (res.status === 401 || res.status === 403) {
+          authRequired = true;
+          msg = (j && j.message) || 'Admin sign-in or M365 SSO required (HTTP ' + res.status + ').';
+          continue;
+        }
+        if (res.ok && j && j.status === 'success') {
+          ok = true;
+          alreadyRunning = Boolean(j.alreadyRunning);
+          msg = j.message || (alreadyRunning ? cfg.alreadyRunningMsg : cfg.startedMsg);
+          break;
+        } else if (j && j.message) {
+          msg = j.message;
+        }
+      } catch (_err) {}
+    }
+    if (typeof window.showToast === 'function') {
+      if (ok) {
+        window.showToast(alreadyRunning ? 'info' : 'success', msg, '');
+      } else if (authRequired) {
+        window.showToast('error', 'Admin Sign-In Required', msg);
+      } else {
+        window.showToast('error', msg, '');
+      }
+    }
+    btn.textContent = ok ? (alreadyRunning ? cfg.alreadyRunningText : cfg.startedText) : origText;
+    setTimeout(function () {
+      bmSubmitting[cfg.key] = false;
+      btn.disabled = false;
+      btn.textContent = origText;
+      loadStorageSensors();
+    }, 3000);
+  }
+
+  function triggerHotDrain(btn) {
+    return triggerBareMetalAction(btn, {
+      key: 'drain',
+      endpoint: '/api/storage/hot-drain',
+      busyText: 'Starting Drain...',
+      startedText: 'Drain Started...',
+      alreadyRunningText: 'Drain Active',
+      startedMsg: 'Hot-tier drain started on NUC.',
+      alreadyRunningMsg: 'Hot-tier drain is already running on NUC.',
+      fallbackErrMsg: 'Unable to trigger hot-tier drain (SSO or LAN required).'
+    });
+  }
+
+  function triggerBareMetalBackup(btn) {
+    return triggerBareMetalAction(btn, {
+      key: 'backup',
+      endpoint: '/api/storage/baremetal-backup',
+      confirmText: 'Start a fresh NUC bare-metal backup (with pre-backup hot-tier drain)?',
+      busyText: 'Starting Backup...',
+      startedText: 'Backup Started...',
+      alreadyRunningText: 'Backup Active',
+      startedMsg: 'NUC bare-metal backup started.',
+      alreadyRunningMsg: 'NUC bare-metal backup is already running.',
+      fallbackErrMsg: 'Unable to trigger bare-metal backup (SSO or LAN required).'
+    });
+  }
+
   function renderIntel(d) {
     var root = getIntelRoot();
     if (!root) return;
@@ -640,11 +730,23 @@
     }
   }
 
+  function loadStorageSensors() {
+    return loadHevcReclaim();
+  }
+
   function init() {
     if (!getIntelRoot() && !document.getElementById(HEVC_CARD_ID) && !document.getElementById(BM_CARD_ID)) return;
     var hevcRunBtn = document.getElementById('btn-hevc-reclaim-run');
     if (hevcRunBtn) {
       hevcRunBtn.addEventListener('click', function () { triggerHevcReclaim(hevcRunBtn); });
+    }
+    var bmDrainBtn = document.getElementById('btn-bm-hot-drain');
+    if (bmDrainBtn) {
+      bmDrainBtn.addEventListener('click', function () { triggerHotDrain(bmDrainBtn); });
+    }
+    var bmBackupBtn = document.getElementById('btn-bm-run-backup');
+    if (bmBackupBtn) {
+      bmBackupBtn.addEventListener('click', function () { triggerBareMetalBackup(bmBackupBtn); });
     }
     loadAndRender();
     loadHevcReclaim();
