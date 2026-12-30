@@ -141,6 +141,7 @@
     var filesEl = document.getElementById('hevc-reclaim-files');
     var curEl = document.getElementById('hevc-reclaim-current');
     var runEl = document.getElementById('hevc-reclaim-lastrun');
+    var migEl = document.getElementById('hevc-codec-migration');
     var recentEl = document.getElementById('hevc-reclaim-recent');
     var runBtn = document.getElementById('btn-hevc-reclaim-run');
     if (!badgeEl || !gbEl || !filesEl || !curEl || !runEl) return;
@@ -156,6 +157,10 @@
       curEl.title = curEl.textContent;
       curEl.style.color = '#94a3b8';
       runEl.textContent = '--';
+      if (migEl) {
+        migEl.innerHTML = '';
+        migEl.style.display = 'none';
+      }
       if (recentEl) {
         recentEl.innerHTML = '<div style="font-size:0.72rem;color:#64748b;">Recent conversions unavailable while sensor is offline.</div>';
       }
@@ -210,6 +215,47 @@
     }
 
     runEl.textContent = parsed.lastRun || '--';
+
+    if (migEl) {
+      var cm = (sensor && sensor.codecMix && Number(sensor.codecMix.totalGB) > 0) ? sensor.codecMix : null;
+      if (!cm) {
+        migEl.innerHTML = '';
+        migEl.style.display = 'none';
+      } else {
+        var cmTotalGB = Number(cm.totalGB) || 0;
+        var cmHevcGB = Number(cm.hevcGB) || 0;
+        var cmH264GB = Number(cm.h264GB) || 0;
+        var cmOtherGB = Number(cm.otherGB) || 0;
+        var cmHevcPct = (typeof cm.hevcPct === 'number') ? cm.hevcPct : (cmTotalGB > 0 ? (cmHevcGB / cmTotalGB) * 100 : 0);
+        var cmH264Pct = (typeof cm.h264Pct === 'number') ? cm.h264Pct : (cmTotalGB > 0 ? (cmH264GB / cmTotalGB) * 100 : 0);
+        var cmOtherPct = (typeof cm.otherPct === 'number') ? cm.otherPct : Math.max(0, 100 - cmHevcPct - cmH264Pct);
+        var wHevc = Math.max(0, Math.min(100, cmHevcPct));
+        var wH264 = Math.max(0, Math.min(100 - wHevc, cmH264Pct));
+        var wOther = Math.max(0, Math.min(100 - wHevc - wH264, cmOtherPct));
+        var fmtGb = function (v) {
+          var n = Number(v) || 0;
+          return (n > 0 && n < 10) ? n.toFixed(1) : Math.round(n).toLocaleString();
+        };
+        var estSaveTxt = Number(cm.estimatedSaveGB || 0).toFixed(1);
+        var reclCountTxt = (Number(cm.reclaimableCount) || 0).toLocaleString();
+        migEl.style.display = 'block';
+        migEl.innerHTML =
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin-bottom:7px;min-width:0;">' +
+            '<span style="font-size:0.67rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">LIBRARY CODEC MIGRATION</span>' +
+            '<span class="mono" style="font-size:0.69rem;font-weight:600;padding:2px 8px;border-radius:9999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28);color:#7dd3fc;max-width:100%;white-space:normal;word-break:break-word;">~' + estSaveTxt + ' GB reclaimable (' + reclCountTxt + ' H.264 &gt;2 GB)</span>' +
+          '</div>' +
+          '<div style="display:flex;width:100%;height:8px;border-radius:9999px;overflow:hidden;background:rgba(2,6,23,0.65);border:1px solid rgba(255,255,255,0.06);">' +
+            '<div style="width:' + wHevc.toFixed(1) + '%;background:#10b981;height:100%;transition:width 0.35s ease;" title="HEVC ' + cmHevcPct.toFixed(1) + '%"></div>' +
+            '<div style="width:' + wH264.toFixed(1) + '%;background:#38bdf8;height:100%;transition:width 0.35s ease;" title="H.264 ' + cmH264Pct.toFixed(1) + '%"></div>' +
+            '<div style="width:' + wOther.toFixed(1) + '%;background:#64748b;height:100%;transition:width 0.35s ease;" title="Other ' + cmOtherPct.toFixed(1) + '%"></div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:7px;font-size:0.71rem;color:#cbd5e1;min-width:0;">' +
+            '<span style="display:inline-flex;align-items:center;gap:5px;min-width:0;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;flex-shrink:0;"></span><span class="mono">HEVC ' + cmHevcPct.toFixed(1) + '% (' + fmtGb(cmHevcGB) + ' GB / ' + (Number(cm.hevcCount) || 0).toLocaleString() + ')</span></span>' +
+            '<span style="display:inline-flex;align-items:center;gap:5px;min-width:0;"><span style="width:7px;height:7px;border-radius:50%;background:#38bdf8;flex-shrink:0;"></span><span class="mono">H.264 ' + cmH264Pct.toFixed(1) + '% (' + fmtGb(cmH264GB) + ' GB / ' + (Number(cm.h264Count) || 0).toLocaleString() + ')</span></span>' +
+            '<span style="display:inline-flex;align-items:center;gap:5px;min-width:0;"><span style="width:7px;height:7px;border-radius:50%;background:#64748b;flex-shrink:0;"></span><span class="mono">Other ' + cmOtherPct.toFixed(1) + '% (' + fmtGb(cmOtherGB) + ' GB / ' + (Number(cm.otherCount) || 0).toLocaleString() + ')</span></span>' +
+          '</div>';
+      }
+    }
 
     if (recentEl) {
       var recent = Array.isArray(sensor.recentConversions) ? sensor.recentConversions.slice(0, 5) : [];

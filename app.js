@@ -206,7 +206,7 @@
           if (mVer) mVer.textContent = activeVer;
         }
 
-      const baseHtmlLines = 38427;
+      const baseHtmlLines = 38428;
       const baseCssLines = 7898;
       const baseJsLines = 10723;
       const baseCnameLines = 1;
