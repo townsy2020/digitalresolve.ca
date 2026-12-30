@@ -252,6 +252,8 @@
     var hotEl = document.getElementById('bm-backup-hot-gb');
     var drainEl = document.getElementById('bm-backup-drain-badge');
     var runEl = document.getElementById('bm-backup-lastrun');
+    var drainBtn = document.getElementById('btn-bm-hot-drain');
+    var backupBtn = document.getElementById('btn-bm-run-backup');
     if (!badgeEl || !imgEl || !hotEl || !drainEl || !runEl) return;
 
     if (!sensor) {
@@ -267,12 +269,32 @@
       drainEl.style.color = '#94a3b8';
       runEl.textContent = errText ? ('Sensor offline (' + errText + ')') : 'Sensor offline';
       runEl.style.color = '#94a3b8';
+      if (drainBtn && !bmSubmitting.drain) {
+        drainBtn.textContent = 'Drain Hot Tier';
+        drainBtn.disabled = false;
+      }
+      if (backupBtn && !bmSubmitting.backup) {
+        backupBtn.textContent = 'Run Backup';
+        backupBtn.disabled = false;
+      }
       return;
     }
 
+    var isBackupActive = Boolean(sensor.backupActive);
+    var isDrainActive = Boolean(sensor.drainActive);
     var isWarn = sensor.status === 'warn';
     var isDown = sensor.status === 'down';
-    if (isDown) {
+    if (isBackupActive) {
+      badgeEl.innerHTML = '<span class="pulse-dot" style="width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;display:inline-block;"></span>Backup Active';
+      badgeEl.style.background = 'rgba(56, 189, 248, 0.16)';
+      badgeEl.style.borderColor = 'rgba(56, 189, 248, 0.42)';
+      badgeEl.style.color = '#38bdf8';
+    } else if (isDrainActive) {
+      badgeEl.innerHTML = '<span class="pulse-dot" style="width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;display:inline-block;"></span>Draining Hot Tier';
+      badgeEl.style.background = 'rgba(14, 165, 233, 0.16)';
+      badgeEl.style.borderColor = 'rgba(56, 189, 248, 0.42)';
+      badgeEl.style.color = '#38bdf8';
+    } else if (isDown) {
       badgeEl.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#f87171;box-shadow:0 0 6px #f87171;display:inline-block;"></span>Offline';
       badgeEl.style.background = 'rgba(239, 68, 68, 0.15)';
       badgeEl.style.borderColor = 'rgba(239, 68, 68, 0.38)';
@@ -287,6 +309,15 @@
       badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
       badgeEl.style.borderColor = 'rgba(16, 185, 129, 0.36)';
       badgeEl.style.color = '#6ee7b7';
+    }
+
+    if (backupBtn && !bmSubmitting.backup) {
+      backupBtn.textContent = isBackupActive ? 'Backup Active' : 'Run Backup';
+      backupBtn.disabled = isBackupActive;
+    }
+    if (drainBtn && !bmSubmitting.drain) {
+      drainBtn.textContent = isDrainActive ? 'Draining...' : 'Drain Hot Tier';
+      drainBtn.disabled = isDrainActive;
     }
 
     var imgGb = Number(sensor.imageGB != null ? sensor.imageGB : (sensor.valueNum != null ? sensor.valueNum : 0));
