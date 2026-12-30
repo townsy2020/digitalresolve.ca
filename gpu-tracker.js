@@ -260,22 +260,112 @@
         loadGpuData(true);
       });
     }
+
+    var scrapeBtn = document.getElementById('gpu-btn-scrape');
+    if (scrapeBtn) {
+      scrapeBtn.addEventListener('click', function () {
+        triggerGpuPriceScrape();
+      });
+    }
   }
 
-  function getGpuApiEndpoints() {
+  function getGpuApiEndpoints(suffix) {
+    var apiPath = suffix || '/api/gpu-deals';
     var proto = (window.location && window.location.protocol) || '';
     var isHttps = proto === 'https:';
     if (isHttps) {
       return [
-        'https://wake-lan.digitalresolve.ca/api/gpu-deals',
-        'https://wake.digitalresolve.ca/api/gpu-deals'
+        'https://wake-lan.digitalresolve.ca' + apiPath,
+        'https://wake.digitalresolve.ca' + apiPath
       ];
     }
     return [
-      'http://192.168.2.35:8082/api/gpu-deals',
-      'https://wake-lan.digitalresolve.ca/api/gpu-deals',
-      'https://wake.digitalresolve.ca/api/gpu-deals'
+      'http://192.168.2.35:8082' + apiPath,
+      'https://wake-lan.digitalresolve.ca' + apiPath,
+      'https://wake.digitalresolve.ca' + apiPath
     ];
+  }
+
+  var scrapeInFlight = false;
+  function triggerGpuPriceScrape() {
+    if (scrapeInFlight) return;
+    var statusEl = document.getElementById('gpu-last-sync');
+    var scrapeBtn = document.getElementById('gpu-btn-scrape');
+    scrapeInFlight = true;
+    if (scrapeBtn) scrapeBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Scraping Canada Computers...';
+
+    var urls = getGpuApiEndpoints('/api/gpu-deals/refresh');
+    var idx = 0;
+    var sawAuthErr = false;
+
+    function postNext() {
+      if (idx >= urls.length) {
+        return Promise.reject(new Error(sawAuthErr ? 'AUTH_REQUIRED' : 'Live GPU scrape endpoint unreachable'));
+      }
+      var url = urls[idx++];
+      var useCreds = /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url);
+      var headers = (typeof window.getAdminAuthHeaders === 'function')
+        ? window.getAdminAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 7000) : null;
+      var opts = {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: useCreds ? 'include' : 'omit',
+        headers: headers,
+        body: '{}'
+      };
+      if (ctrl) opts.signal = ctrl.signal;
+
+      return fetch(url, opts)
+        .then(function (r) {
+          if (tid) clearTimeout(tid);
+          var ct = (r.headers.get('content-type') || '').toLowerCase();
+          if (r.status === 401 || r.status === 403 || (ct && ct.indexOf('json') === -1)) {
+            sawAuthErr = true;
+            return postNext();
+          }
+          return r.json().catch(function () { return null; }).then(function (payload) {
+            if (!r.ok || !payload || payload.ok === false) {
+              var errMsg = (payload && (payload.error || payload.message)) || ('HTTP ' + r.status);
+              throw new Error(errMsg);
+            }
+            return payload;
+          });
+        })
+        .catch(function (err) {
+          if (tid) clearTimeout(tid);
+          if (err && (err.name === 'TypeError' || err.name === 'AbortError')) {
+            return postNext();
+          }
+          throw err;
+        });
+    }
+
+    postNext()
+      .then(function (res) {
+        if (statusEl) {
+          statusEl.textContent = (res && res.alreadyRunning)
+            ? 'Scrape already running — refreshing in 15s...'
+            : 'Scrape started — refreshing in 15s...';
+        }
+        setTimeout(function () {
+          scrapeInFlight = false;
+          if (scrapeBtn) scrapeBtn.disabled = false;
+          loadGpuData(true);
+        }, 15000);
+      })
+      .catch(function (err) {
+        scrapeInFlight = false;
+        if (scrapeBtn) scrapeBtn.disabled = false;
+        if (statusEl) {
+          statusEl.textContent = (err && err.message === 'AUTH_REQUIRED')
+            ? 'Auth required — Sign in with M365'
+            : ((err && err.message) ? err.message : 'Scrape failed');
+        }
+      });
   }
 
   function fetchJsonWithTimeout(url, timeoutMs, useCredentials) {
