@@ -262,36 +262,116 @@
     }
   }
 
+  function getGpuApiEndpoints() {
+    var proto = (window.location && window.location.protocol) || '';
+    var isHttps = proto === 'https:';
+    if (isHttps) {
+      return [
+        'https://wake-lan.digitalresolve.ca/api/gpu-deals',
+        'https://wake.digitalresolve.ca/api/gpu-deals'
+      ];
+    }
+    return [
+      'http://192.168.2.35:8082/api/gpu-deals',
+      'https://wake-lan.digitalresolve.ca/api/gpu-deals',
+      'https://wake.digitalresolve.ca/api/gpu-deals'
+    ];
+  }
+
+  function fetchJsonWithTimeout(url, timeoutMs, useCredentials) {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
+    var opts = {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: useCredentials ? 'include' : 'omit'
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts)
+      .then(function (r) {
+        if (tid) clearTimeout(tid);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var ct = (r.headers.get('content-type') || '').toLowerCase();
+        if (ct && ct.indexOf('json') === -1) {
+          throw new Error('SSO Auth Required');
+        }
+        return r.json();
+      })
+      .catch(function (err) {
+        if (tid) clearTimeout(tid);
+        throw err;
+      });
+  }
+
+  function fetchLiveGpuData() {
+    var urls = getGpuApiEndpoints();
+    var idx = 0;
+    function next() {
+      if (idx >= urls.length) {
+        return Promise.reject(new Error('Live GPU API unreachable'));
+      }
+      var url = urls[idx++];
+      var useCreds = /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url);
+      return fetchJsonWithTimeout(url, 3500, useCreds)
+        .then(function (json) {
+          if (!json || !Array.isArray(json.items)) {
+            throw new Error('Invalid GPU deals payload');
+          }
+          return { json: json, isLive: true };
+        })
+        .catch(function () {
+          return next();
+        });
+    }
+    return next();
+  }
+
+  function applyGpuData(json, isLive) {
+    state.data = json;
+    if (json && json.alertRule && json.alertRule.maxDollarsPerGb) {
+      state.maxPerGbAlert = Number(json.alertRule.maxDollarsPerGb);
+    }
+    renderAll();
+    var statusEl = document.getElementById('gpu-last-sync');
+    if (statusEl && state.data && state.data.generatedAt) {
+      try {
+        var dt = new Date(state.data.generatedAt);
+        var ts = dt.toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        statusEl.textContent = (isLive ? 'Live ' : 'Synced ') + ts + ' • ' + state.data.items.length + ' items';
+      } catch (_e) {
+        statusEl.textContent = (isLive ? 'Live ' : 'Synced ') + state.data.generatedAt;
+      }
+    }
+  }
+
   function loadGpuData(manual) {
     var statusEl = document.getElementById('gpu-last-sync');
+    var embedded = window.__GPU_DEALS_DATA__ || window.__DR_GPU_DEALS__;
     // Instant 0ms render from embedded gpu-deals-data.js (also works on file:// where fetch is blocked)
-    if (!state.data && window.__DR_GPU_DEALS__ && Array.isArray(window.__DR_GPU_DEALS__.items)) {
-      state.data = window.__DR_GPU_DEALS__;
-      if (state.data.alertRule && state.data.alertRule.maxDollarsPerGb) {
-        state.maxPerGbAlert = Number(state.data.alertRule.maxDollarsPerGb);
-      }
-      renderAll();
+    if (!state.data && embedded && Array.isArray(embedded.items)) {
+      applyGpuData(embedded, false);
     }
     if (window.location && window.location.protocol === 'file:') {
       if (statusEl && state.data) statusEl.textContent = 'Local Snapshot • ' + state.data.items.length + ' items';
       return;
     }
     if (manual && statusEl) statusEl.textContent = 'Refreshing...';
-    fetch('gpu-deals.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
+    fetchLiveGpuData()
+      .catch(function () {
+        return fetchJsonWithTimeout('gpu-deals.json?t=' + Date.now(), 3500, false).then(function (json) {
+          if (!json || !Array.isArray(json.items)) throw new Error('Invalid static gpu-deals.json');
+          return { json: json, isLive: false };
+        });
       })
-      .then(function (json) {
-        state.data = json;
-        if (json && json.alertRule && json.alertRule.maxDollarsPerGb) {
-          state.maxPerGbAlert = Number(json.alertRule.maxDollarsPerGb);
-        }
-        renderAll();
+      .then(function (res) {
+        applyGpuData(res.json, res.isLive);
       })
       .catch(function (err) {
+        var fallback = window.__GPU_DEALS_DATA__ || window.__DR_GPU_DEALS__;
+        if (!state.data && fallback && Array.isArray(fallback.items)) {
+          applyGpuData(fallback, false);
+        }
         if (state.data) {
-          // Keep embedded data rendered; do not overwrite with an error!
           if (statusEl) statusEl.textContent = 'Embedded Snapshot • ' + state.data.items.length + ' items';
           return;
         }

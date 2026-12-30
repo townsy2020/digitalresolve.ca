@@ -1,7 +1,34 @@
 {
-    "updatedAt":  "2026-12-30T20:32:10Z",
-    "currentVersion":  "v3.1.0",
+    "updatedAt":  "2026-12-30T21:30:57Z",
+    "currentVersion":  "v3.2.0",
     "releases":  [
+                     {
+                         "version":  "v3.2.0",
+                         "date":  "December 30, 2026",
+                         "title":  "Bare-Metal Backup Telemetry, Hot-Tier Auto-Drain, HEVC Candidates \u0026 Hub Status Strip",
+                         "changes":  [
+                                         {
+                                             "label":  "NUC \u0026 Desktop Bare-Metal Backup Card",
+                                             "text":  "Added side-by-side NUC \u0026 Desktop bare-metal backup health, live Drain/Backup activity pills, one-click actions, and privacy-masked Recent Activity Log drawer (/api/storage/backup-log)"
+                                         },
+                                         {
+                                             "label":  "Nightly Hot-Tier Auto-Drain",
+                                             "text":  "Registered daily 03:30 AM NUC task (Homelab-Nightly-HotTier-Drain) keeping C:\\Torrents-Hot lean with automatic Jellyfin symlink healing and library refresh"
+                                         },
+                                         {
+                                             "label":  "HEVC QSV Codec Migration \u0026 Top Candidates",
+                                             "text":  "Added segmented HEVC/H.264/Other codec bar and collapsible privacy-masked Top Reclaim Candidates (Largest First) preview inside storage.html"
+                                         },
+                                         {
+                                             "label":  "Live Hub Telemetry Strip",
+                                             "text":  "Added isolated hub-status-strip.js on index.html surfacing live sensor score, NUC \u0026 Desktop backup sizes, and HEVC GB reclaimed"
+                                         },
+                                         {
+                                             "label":  "Ops, PRTG \u0026 Morning Report Hardening",
+                                             "text":  "Calibrated PRTG Disk Free (1004), Homelab Tasks (2132), and GPU Deals freshness (2178); hardened generate_tabby_noname_rss.py against 300s timeouts; filtered planned wol-listener restarts from 24h Health Digest; added Desktop/NUC SHA-256 parity and Edge TLS/Tunnel checks to Morning Report"
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.1.0",
                          "date":  "December 30, 2026",

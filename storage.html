@@ -8,8 +8,8 @@
   <meta http-equiv="Expires" content="0">
   <title>Tiered Storage &amp; Live Data Flow - DigitalResolve</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.1.0 - Tiered Storage &amp; Live Data Flow">
-  <link rel="stylesheet" href="styles.css?v=3.1.0">
+  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.2.0 - Tiered Storage &amp; Live Data Flow">
+  <link rel="stylesheet" href="styles.css?v=3.2.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -288,7 +288,7 @@
             </button>
             <button type="button" class="btn-action-item" onclick="openChangelogModal()" title="View System Release History">
               <span class="dropdown-dot dot-2"></span>
-              <span>Release Changelog (<span id="menu-changelog-ver">v3.1.0</span>)</span>
+              <span>Release Changelog (<span id="menu-changelog-ver">v3.2.0</span>)</span>
             </button>
             <button type="button" class="btn-action-item" id="menu-sso-auth-btn" onclick="lockSSO(true, event)" title="Sign out and refresh deck behind Microsoft 365 SSO">
               <span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 6px #ef4444;"></span>
@@ -758,6 +758,10 @@
             </div>
           </div>
           <div id="hevc-codec-migration" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);"></div>
+          <details id="hevc-candidates-drawer" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);">
+            <summary style="cursor: pointer; font-size: 0.72rem; font-weight: 700; color: #cbd5e1; user-select: none;">Top Reclaim Candidates (Largest First) <span id="hevc-candidates-count" class="mono" style="font-size: 0.68rem; color: #7dd3fc; font-weight: 600; margin-left: 6px;"></span></summary>
+            <div id="hevc-candidates-body" style="margin-top: 8px; font-size: 0.73rem; color: #94a3b8;">Awaiting codec scan...</div>
+          </details>
           <div id="hevc-reclaim-recent" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);"></div>
         </div>
         <div id="baremetal-backup-card" aria-label="Bare-Metal Backup and Hot-Tier Health" style="margin-top: 16px; background: linear-gradient(135deg, rgba(15, 23, 42, 0.78), rgba(16, 185, 129, 0.11)); border: 1px solid rgba(52, 211, 153, 0.24); border-radius: 10px; padding: 14px 16px; backdrop-filter: blur(10px);">
@@ -771,7 +775,7 @@
                   <span style="font-size: 0.88rem; font-weight: 700; color: #f8fafc;">Bare-Metal Backup &amp; Hot-Tier Health</span>
                   <span id="bm-backup-status-badge" style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; font-weight: 700; padding: 2px 9px; border-radius: 9999px; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1;">Syncing...</span>
                 </div>
-                <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 2px;">NUC E:\WindowsImageBackup &amp; C:\Torrents-Hot pre-backup auto-drain</div>
+                <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 2px;">NUC &amp; Desktop bare-metal snapshots &bull; C:\Torrents-Hot pre-backup auto-drain</div>
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%;">
@@ -797,6 +801,28 @@
               <div id="bm-backup-lastrun" class="mono" style="font-size: 0.8rem; font-weight: 600; color: #cbd5e1; margin-top: 2px;">--</div>
             </div>
           </div>
+          <div id="bm-backup-hosts-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin-top: 10px;">
+            <div style="background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 9px 11px; min-width: 0;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.68rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.03em;">NUC Bare-Metal (E:)</span>
+                <span id="bm-nuc-status-pill" class="mono" style="font-size: 0.68rem; font-weight: 700; padding: 1px 7px; border-radius: 9999px; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1;">--</span>
+              </div>
+              <div id="bm-nuc-summary" class="mono" style="font-size: 0.8rem; font-weight: 700; color: #f1f5f9; margin-top: 4px;">--</div>
+              <div id="bm-nuc-snapshot" class="mono" style="font-size: 0.69rem; color: #64748b; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Snapshot: --</div>
+            </div>
+            <div style="background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 9px 11px; min-width: 0;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.68rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.03em;">Desktop Bare-Metal</span>
+                <span id="bm-desktop-status-pill" class="mono" style="font-size: 0.68rem; font-weight: 700; padding: 1px 7px; border-radius: 9999px; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1;">Pending</span>
+              </div>
+              <div id="bm-desktop-summary" class="mono" style="font-size: 0.8rem; font-weight: 700; color: #cbd5e1; margin-top: 4px;">--</div>
+              <div id="bm-desktop-snapshot" class="mono" style="font-size: 0.69rem; color: #64748b; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Snapshot: --</div>
+            </div>
+          </div>
+          <details id="bm-activity-log-drawer" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);">
+            <summary style="cursor: pointer; font-size: 0.72rem; font-weight: 700; color: #cbd5e1; user-select: none;">Recent Drain &amp; Backup Log <span id="bm-activity-log-count" class="mono" style="font-size: 0.68rem; color: #6ee7b7; font-weight: 600; margin-left: 6px;"></span><span id="bm-activity-log-updated" class="mono" style="font-size: 0.66rem; color: #64748b; font-weight: 500; margin-left: 6px;"></span></summary>
+            <div id="bm-activity-log-body" class="mono" style="margin-top: 8px; max-height: 220px; overflow-y: auto; overflow-x: hidden; word-break: break-word; overflow-wrap: anywhere; background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 8px 10px; font-size: 0.71rem; line-height: 1.45; color: #cbd5e1;">Loading recent drain &amp; backup activity...</div>
+          </details>
         </div>
       </section>
     </div>
@@ -811,12 +837,12 @@
         </button>
         <button type="button" class="version-badge-btn" onclick="openChangelogModal()" title="View System Release Changelog">
           <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 6px #38bdf8;"></span>
-          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.1.0</span>
+          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.2.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,050 Lines of Code (HTML: 38,428 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,203 Lines of Code (HTML: 38,581 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,050</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,203</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -1412,10 +1438,25 @@
       </div>
 
             <div class="changelog-body">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <!-- Version v3.1.0 (Current) -->
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <!-- Version v3.2.0 (Current) -->
         <div class="changelog-entry">
           <div class="changelog-ver-header">
-            <span class="ver-tag current">v3.1.0 | Current</span>
+            <span class="ver-tag current">v3.2.0 | Current</span>
+            <span class="ver-date">December 30, 2026</span>
+          </div>
+          <h4 class="ver-title">Bare-Metal Backup Telemetry, Hot-Tier Auto-Drain, HEVC Candidates &amp; Hub Status Strip</h4>
+          <ul class="ver-list">
+            <li><strong>NUC &amp; Desktop Bare-Metal Backup Card:</strong> Added side-by-side NUC &amp; Desktop bare-metal backup health, live Drain/Backup activity pills, one-click actions, and privacy-masked Recent Activity Log drawer (/api/storage/backup-log)</li>
+            <li><strong>Nightly Hot-Tier Auto-Drain:</strong> Registered daily 03:30 AM NUC task (Homelab-Nightly-HotTier-Drain) keeping C:\Torrents-Hot lean with automatic Jellyfin symlink healing and library refresh</li>
+            <li><strong>HEVC QSV Codec Migration &amp; Top Candidates:</strong> Added segmented HEVC/H.264/Other codec bar and collapsible privacy-masked Top Reclaim Candidates (Largest First) preview inside storage.html</li>
+            <li><strong>Live Hub Telemetry Strip:</strong> Added isolated hub-status-strip.js on index.html surfacing live sensor score, NUC &amp; Desktop backup sizes, and HEVC GB reclaimed</li>
+            <li><strong>Ops, PRTG &amp; Morning Report Hardening:</strong> Calibrated PRTG Disk Free (1004), Homelab Tasks (2132), and GPU Deals freshness (2178); hardened generate_tabby_noname_rss.py against 300s timeouts; filtered planned wol-listener restarts from 24h Health Digest; added Desktop/NUC SHA-256 parity and Edge TLS/Tunnel checks to Morning Report</li>
+          </ul>
+        </div>
+        <!-- Version v3.1.0 -->
+        <div class="changelog-entry">
+          <div class="changelog-ver-header">
+            <span class="ver-tag">v3.1.0</span>
             <span class="ver-date">December 30, 2026</span>
           </div>
           <h4 class="ver-title">HEVC QSV Reclaim Controls, Bare-Metal Backup Card &amp; 72/72 Pester QA Gate</h4>
@@ -3050,9 +3091,9 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.1.0"></script>
-  <script src="storage-flow.js?v=3.1.0"></script>
-  <script src="storage-intelligence.js?v=3.1.2"></script>
-  <script src="command-palette.js?v=3.1.0"></script>
+  <script src="app.js?v=3.2.0"></script>
+  <script src="storage-flow.js?v=3.2.0"></script>
+  <script src="storage-intelligence.js?v=3.2.0"></script>
+  <script src="command-palette.js?v=3.2.0"></script>
 </body>
 </html>

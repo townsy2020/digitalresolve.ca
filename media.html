@@ -8,8 +8,8 @@
   <meta http-equiv="Expires" content="0">
   <title>Media Suite & Torrent Swarm - Homelab</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.1.0 - Media Suite & Torrent Swarm - Homelab">
-  <link rel="stylesheet" href="styles.css?v=3.1.0">
+  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.2.0 - Media Suite & Torrent Swarm - Homelab">
+  <link rel="stylesheet" href="styles.css?v=3.2.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -293,7 +293,7 @@
             </button>
             <button type="button" class="btn-action-item" onclick="openChangelogModal()" title="View System Release History">
               <span class="dropdown-dot dot-2"></span>
-              <span>Release Changelog (<span id="menu-changelog-ver">v3.1.0</span>)</span>
+              <span>Release Changelog (<span id="menu-changelog-ver">v3.2.0</span>)</span>
             </button>
             <button type="button" class="btn-action-item" id="menu-sso-auth-btn" onclick="lockSSO(true, event)" title="Sign out and refresh deck behind Microsoft 365 SSO">
               <span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 6px #ef4444;"></span>
@@ -646,12 +646,12 @@
         </button>
         <button type="button" class="version-badge-btn" onclick="openChangelogModal()" title="View System Release Changelog">
           <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 6px #38bdf8;"></span>
-          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.1.0</span>
+          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.2.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,050 Lines of Code (HTML: 38,428 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,203 Lines of Code (HTML: 38,581 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,050</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,203</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -1246,10 +1246,25 @@
       </div>
 
             <div class="changelog-body">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <!-- Version v3.1.0 (Current) -->
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <!-- Version v3.2.0 (Current) -->
         <div class="changelog-entry">
           <div class="changelog-ver-header">
-            <span class="ver-tag current">v3.1.0 | Current</span>
+            <span class="ver-tag current">v3.2.0 | Current</span>
+            <span class="ver-date">December 30, 2026</span>
+          </div>
+          <h4 class="ver-title">Bare-Metal Backup Telemetry, Hot-Tier Auto-Drain, HEVC Candidates &amp; Hub Status Strip</h4>
+          <ul class="ver-list">
+            <li><strong>NUC &amp; Desktop Bare-Metal Backup Card:</strong> Added side-by-side NUC &amp; Desktop bare-metal backup health, live Drain/Backup activity pills, one-click actions, and privacy-masked Recent Activity Log drawer (/api/storage/backup-log)</li>
+            <li><strong>Nightly Hot-Tier Auto-Drain:</strong> Registered daily 03:30 AM NUC task (Homelab-Nightly-HotTier-Drain) keeping C:\Torrents-Hot lean with automatic Jellyfin symlink healing and library refresh</li>
+            <li><strong>HEVC QSV Codec Migration &amp; Top Candidates:</strong> Added segmented HEVC/H.264/Other codec bar and collapsible privacy-masked Top Reclaim Candidates (Largest First) preview inside storage.html</li>
+            <li><strong>Live Hub Telemetry Strip:</strong> Added isolated hub-status-strip.js on index.html surfacing live sensor score, NUC &amp; Desktop backup sizes, and HEVC GB reclaimed</li>
+            <li><strong>Ops, PRTG &amp; Morning Report Hardening:</strong> Calibrated PRTG Disk Free (1004), Homelab Tasks (2132), and GPU Deals freshness (2178); hardened generate_tabby_noname_rss.py against 300s timeouts; filtered planned wol-listener restarts from 24h Health Digest; added Desktop/NUC SHA-256 parity and Edge TLS/Tunnel checks to Morning Report</li>
+          </ul>
+        </div>
+        <!-- Version v3.1.0 -->
+        <div class="changelog-entry">
+          <div class="changelog-ver-header">
+            <span class="ver-tag">v3.1.0</span>
             <span class="ver-date">December 30, 2026</span>
           </div>
           <h4 class="ver-title">HEVC QSV Reclaim Controls, Bare-Metal Backup Card &amp; 72/72 Pester QA Gate</h4>
@@ -2884,8 +2899,8 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.1.0"></script>
-  <script src="next-episode.js?v=3.1.0"></script>
-  <script src="command-palette.js?v=3.1.0"></script>
+  <script src="app.js?v=3.2.0"></script>
+  <script src="next-episode.js?v=3.2.0"></script>
+  <script src="command-palette.js?v=3.2.0"></script>
 </body>
 </html>

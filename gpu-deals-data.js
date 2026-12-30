@@ -1,6 +1,5 @@
-/* Auto-generated from gpu-deals.json for instant 0ms & file:// compatibility */
-window.__DR_GPU_DEALS__ = {
-    "generatedAt":  "2026-12-28T20:27:58Z",
+window.__GPU_DEALS_DATA__ = {
+    "generatedAt":  "2026-12-30T21:30:32Z",
     "region":  "Ottawa, ON (K2B)",
     "currency":  "CAD",
     "alertRule":  {
@@ -74,7 +73,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  56.25,
                       "valueScore":  76.5,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273456/xfx-swift-amd-radeon-rx-9060-xt-oc-white-gaming-edition-16gb-rx-96tsw16wq.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -88,7 +87,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  56.25,
                       "valueScore":  76.5,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273457/xfx-swift-amd-radeon-rx-9060-xt-oc-gaming-edition-16gb-rx-96tsw16bq.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -102,7 +101,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  59.37,
                       "valueScore":  81.93,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/274612/asus-prime-radeon-rx-9060-xt-16gb-gddr6-oc-edition-graphics-card-prime-rx9060xt-o16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -116,7 +115,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  59.37,
                       "valueScore":  81.93,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/279679/asus-dual-radeon-rx-9060-xt-16gb-gddr6-graphics-card-black-dual-rx9060xt-16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -130,7 +129,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  59.37,
                       "valueScore":  81.93,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/279701/asus-dual-radeon-rx-9060-xt-16gb-gddr6-white-edition-dual-rx9060xt-16g-white.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -144,7 +143,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  64.07,
                       "valueScore":  90.34,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/275411/xfx-swift-amd-radeon-rx-9060-xt-oc-triple-fan-gaming-edition-16gb-rx-96ts316b7.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -158,7 +157,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  67.44,
                       "valueScore":  96.55,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273461/xfx-swift-amd-radeon-rx-9060-xt-oc-triple-fan-gaming-edition-16gb-rx-96ts316b7.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -172,7 +171,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  68.12,
                       "valueScore":  97.82,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273462/xfx-swift-amd-radeon-rx-9060-xt-oc-white-triple-fan-gaming-edition-16gb-rx-96ts316w7.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -186,7 +185,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  70.06,
                       "valueScore":  101.47,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/283238/msi-geforce-rtx-5060-ti-16g-shadow-2x-oc-plus-gddr7-16gb-rtx-5060-ti-16g-shadow-2x-oc-plus.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -200,7 +199,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  71.25,
                       "valueScore":  103.74,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/284597/asus-dual-geforce-rtx-5060-ti-16gb-gddr7-oc-edition-dual-rtx5060ti-o16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -214,7 +213,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  71.87,
                       "valueScore":  104.93,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/273884/msi-geforce-rtx-5060-ti-16g-ventus-3x-oc-gddr7-16gb-rtx-5060-ti-16g-ventus-3x-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "AI_BOX",
@@ -228,7 +227,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  37.19,
                       "valueScore":  108,
                       "url":  "https://www.canadacomputers.com/en/workstations/282863/corsair-amd-ryzen-ai-max-395-128gb-ddr5x-2tb-2tb-ssd-windows-11-home-cs-9080003-na.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -242,7 +241,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  73.75,
                       "valueScore":  108.56,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/273883/msi-geforce-rtx-5060-ti-16g-shadow-2x-oc-plus-gddr7-16gb-rtx-5060-ti-16g-shadow-2x-oc-plus.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -256,7 +255,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  75,
                       "valueScore":  111,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/273071/asus-dual-geforce-rtx-5060-ti-16gb-gddr7-oc-edition-dual-rtx5060ti-o16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -270,7 +269,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  76,
                       "valueScore":  112.97,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/298216/zotac-gaming-geforce-rtx-5060-ti-16gb-twin-edge-oc-gddr7-zt-b50620h-10a.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -284,7 +283,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  77.19,
                       "valueScore":  115.32,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/274757/sapphire-pulse-amd-radeon-rx-9060-xt-gaming-oc-16gb-gddr6-11350-03-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -298,7 +297,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  77.5,
                       "valueScore":  115.94,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/271352/asus-prime-geforce-rtx-5060-ti-16gb-gddr7-triple-fans-prime-rtx5060ti-16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -312,7 +311,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  78.75,
                       "valueScore":  118.44,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/271220/msi-geforce-rtx-5060-ti-16g-ventus-2x-oc-plus-gddr7-double-fans-rtx-5060-ti-16g-ventus-2x-oc-plus.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -326,7 +325,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  80,
                       "valueScore":  120.96,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/290519/zotac-gaming-geforce-rtx-5060-ti-16gb-twin-edge-oc-gddr7-zt-b50620h-10a.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -340,7 +339,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  81.25,
                       "valueScore":  123.5,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273994/sapphire-pulse-amd-radeon-rx-9060-xt-gaming-oc-16gb-gddr6-11350-03-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -354,7 +353,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  81.87,
                       "valueScore":  124.77,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/273993/sapphire-pure-amd-radeon-rx-9060-xt-gaming-oc-16gb-gddr6-11350-02-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -368,7 +367,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  93.74,
                       "valueScore":  149.98,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/268654/powercolor-red-devil-amd-radeon-rx-9070-xt-16gb-rx9070xt-16g-e-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -382,7 +381,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  95.56,
                       "valueScore":  154,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/268984/xfx-mercury-amd-radeon-rx-9070-xt-oc-gaming-edition-with-rgb-16gb-gddr6-rx-97trgbbb9.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -396,7 +395,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  96.81,
                       "valueScore":  156.79,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/268982/xfx-mercury-amd-radeon-rx-9070-xt-oc-magnetic-air-edition-with-rgb-16gb-gddr6-rx-97tmargb9.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "AI_BOX",
@@ -410,7 +409,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  49.76,
                       "valueScore":  176.53,
                       "url":  "https://www.canadacomputers.com/en/workstations/282275/minisforum-ryzen-ai-max-395-128gb-2tb-radeon-8000s-windows-11-pro-ms-s1-max1282tb.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -424,7 +423,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  106.82,
                       "valueScore":  179.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/270446/xfx-swift-amd-radeon-rx-9070-xt-white-triple-fan-gaming-edition-with-16gb-gddr6-rx-97tswf3w9.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -438,7 +437,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  107.47,
                       "valueScore":  181.39,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/270532/sapphire-pulse-amd-radeon-rx-9070-xt-16gb-gddr6-11348-03-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -452,7 +451,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  111.03,
                       "valueScore":  189.93,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/270924/sapphire-pure-amd-radeon-rx-9070-xt-16gb-gddr6-11348-02-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-29 10:30:17"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -466,7 +465,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  112.44,
                       "valueScore":  193.35,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/268988/xfx-swift-amd-radeon-rx-9070-xt-white-triple-fan-gaming-edition-with-16gb-gddr6-rx-97tswf3w9.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -480,7 +479,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  113.12,
                       "valueScore":  195.02,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/269139/sapphire-pulse-amd-radeon-rx-9070-xt-16gb-gddr6-11348-03-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -494,7 +493,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  116.87,
                       "valueScore":  204.29,
                       "url":  "https://www.canadacomputers.com/en/powered-by-amd/269136/sapphire-pure-amd-radeon-rx-9070-xt-16gb-gddr6-11348-02-20g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -508,7 +507,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  118.16,
                       "valueScore":  207.51,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/284292/msi-geforce-rtx-5070-ti-16g-ventus-3x-pz-16gb-gddr7-graphics-card-rtx-5070-ti-16g-ventus-3x-pz-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -522,7 +521,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  118.69,
                       "valueScore":  208.85,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/269786/asus-prime-geforce-rtx-5070-ti-oc-edition-16gb-gddr7-prime-rtx5070ti-o16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-29 10:30:17"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -536,7 +535,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  120.56,
                       "valueScore":  213.58,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268906/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-rtx-5070-ti-16g-ventus-3x-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -550,7 +549,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  120.56,
                       "valueScore":  213.58,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/269441/msi-rtx-5070-ti-16g-shadow-3x-oc-gddr7-triple-fans-rtx-5070-ti-16g-shadow-3x-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -564,7 +563,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  124.37,
                       "valueScore":  223.37,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/282429/msi-geforce-rtx-5070-ti-16g-ventus-3x-pz-16gb-gddr7-graphics-card-rtx-5070-ti-16g-ventus-3x-pz-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -578,7 +577,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  124.94,
                       "valueScore":  224.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268304/asus-prime-geforce-rtx-5070-ti-16gb-gddr-prime-rtx5070ti-16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -592,7 +591,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  124.94,
                       "valueScore":  224.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268820/gigabyte-geforce-rtx-5070-ti-eagle-oc-ice-sff-16g-graphics-card-gv-n507teagleoc-ice-16gd.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -606,7 +605,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  124.94,
                       "valueScore":  224.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268823/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-graphics-card-gv-n507twf3oc-16gd.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -620,7 +619,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  124.94,
                       "valueScore":  224.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268305/asus-prime-geforce-rtx-5070-ti-oc-edition-16gb-gddr7-prime-rtx5070ti-o16g.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -634,7 +633,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  128.75,
                       "valueScore":  234.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268902/msi-geforce-rtx-5070-ti-16g-gaming-trio-oc-rtx-5070-ti-16g-gaming-trio-oc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -648,7 +647,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  128.75,
                       "valueScore":  234.84,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268819/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-graphics-card-gv-n507tgaming-oc-16gd.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "GPU_16GB",
@@ -662,7 +661,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  132.5,
                       "valueScore":  244.86,
                       "url":  "https://www.canadacomputers.com/en/powered-by-nvidia/268306/asus-tuf-gaming-geforce-rtx-5070-ti-16gb-gddr7-oc-tuf-rtx5070ti-o16g-gaming.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -676,7 +675,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/282004/wd-black-sn850x-1tb-pcie-gen4-nvme-m-2-ssd-wdbb9g0010bnc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -690,7 +689,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/226016/wd-black-sn850x-1tb-pcie-gen4-nvme-m-2-ssd-wds100t2x0e.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -704,7 +703,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/233909/samsung-990-pro-1tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p1t0b-am.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -718,7 +717,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/226022/wd-black-sn850x-1tb-pcie-gen4-nvme-m-2-ssd-wds100t2xhe.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -732,7 +731,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/242600/samsung-990-pro-1tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p1t0cw.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -746,7 +745,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/233285/samsung-990-pro-1tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p1t0b-am.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -760,12 +759,12 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/241545/samsung-990-pro-1tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p1t0cw.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "CPU",
                       "chipset":  "CPU",
-                      "title":  "AMD Ryzen 7 5800X3D 10th Anniversary Edition with Carbice® Ice Pad(Open Box)",
+                      "title":  "AMD Ryzen 7 5800X3D 10th Anniversary Edition with CarbiceÃ‚Â® Ice Pad(Open Box)",
                       "retailer":  "Canada Computers",
                       "openBox":  true,
                       "vramGb":  0,
@@ -774,7 +773,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/amd-desktop-processors/291942/amd-ryzen-7-5800x3d-10th-anniversary-edition-with-carbice-ice-pad-100-100000651pof.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "CPU",
@@ -788,12 +787,12 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/amd-desktop-processors/263954/amd-ryzen-9-5900xt-16-core-32-thread-7nm-zen-3-processor-100-100001581wof.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "CPU",
                       "chipset":  "CPU",
-                      "title":  "AMD Ryzen 7 5800X3D 10th Anniversary Edition with Carbice® Ice Pad",
+                      "title":  "AMD Ryzen 7 5800X3D 10th Anniversary Edition with CarbiceÃ‚Â® Ice Pad",
                       "retailer":  "Canada Computers",
                       "openBox":  false,
                       "vramGb":  0,
@@ -802,7 +801,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/amd-desktop-processors/291028/amd-ryzen-7-5800x3d-10th-anniversary-edition-with-carbice-ice-pad-100-100000651pof.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -816,7 +815,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/283232/wd-black-sn850x-2tb-pcie-gen4-nvme-m-2-ssd-wdbb9g0020bnc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "CPU",
@@ -830,7 +829,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/amd-desktop-processors/258296/amd-ryzen-9-5900xt-16-core-32-thread-7nm-zen-3-processor-100-100001581wof.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -844,7 +843,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/229661/wd-black-sn850x-2tb-pcie-gen4-nvme-m-2-ssd-wds200t2x0e.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -858,7 +857,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/234741/samsung-990-pro-2tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p2t0b-am.html",
-                      "lastUpdated":  "2026-12-02 10:30:14"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -886,7 +885,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/282003/wd-black-sn850x-2tb-pcie-gen4-nvme-m-2-ssd-wdbb9g0020bnc.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -900,7 +899,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/226019/wd-black-sn850x-2tb-pcie-gen4-nvme-m-2-ssd-wds200t2x0e.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -914,7 +913,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/233286/samsung-990-pro-2tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p2t0b-am.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -928,7 +927,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/226023/wd-black-sn850x-2tb-pcie-gen4-nvme-m-2-ssd-wds200t2xhe.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -942,7 +941,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/223929/g-skill-ripjaws-v-64gb-2x32gb-ddr4-3200mhz-cl16-udimm-f4-3200c16d-64gvk.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -956,7 +955,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/241546/samsung-990-pro-2tb-with-heatsink-m-2-nvme-pcie-4-0-ssd-mz-v9p2t0cw.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -970,7 +969,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/170858/g-skill-ripjaws-v-64gb-2x32gb-ddr4-3600mhz-cl18-udimm-f4-3600c18d-64gvk.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -984,7 +983,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/151498/g-skill-trident-z-rgb-64gb-2x32gb-ddr4-3200mhz-cl16-udimm-f4-3200c16d-64gtzr.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -998,7 +997,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/185654/g-skill-trident-z-neo-64gb-2x32gb-ddr4-3200mhz-cl16-udimm-f4-3200c16d-64gtzn.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1012,7 +1011,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/253653/g-skill-trident-z-rgb-64gb-2x32gb-ddr4-3600mhz-cl18-udimm-f4-3600c18d-64gtzr.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1026,7 +1025,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/167534/g-skill-trident-z-neo-64gb-2x32gb-ddr4-3600mhz-cl18-udimm-f4-3600c18d-64gtzn.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -1040,7 +1039,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/246630/samsung-990-pro-4tb-m-2-nvme-pcie-4-0-solid-state-drive-mz-v9p4t0b-am.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -1054,7 +1053,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/226020/wd-black-sn850x-4tb-pcie-gen4-nvme-m-2-ssd-wds400t2x0e.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -1068,7 +1067,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/269435/wd-black-sn850x-4tb-w-heatsink-pcie-gen4-nvme-m-2-ssd-wds400t2xhe.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1082,7 +1081,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/195989/kingston-fury-beast-64gb-2x32gb-ddr4-3200mhz-cl16-udimm-kf432c16bbk2-64.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1096,7 +1095,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/250051/kingston-fury-beast-rgb-64gb-2x32gb-ddr4-3200mhz-cl16-udimm-kf432c16bb2ak2-64.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1110,7 +1109,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/195998/kingston-fury-beast-64gb-2x32gb-ddr4-3600mhz-cl18-udimm-kf436c18bbk2-64.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "RAM",
@@ -1124,7 +1123,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-memory/250054/kingston-fury-beast-rgb-64gb-2x32gb-ddr4-3600mhz-cl18-udimm-kf436c18bb2ak2-64.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   },
                   {
                       "category":  "SSD",
@@ -1138,7 +1137,7 @@ window.__DR_GPU_DEALS__ = {
                       "dollarsPerGb":  null,
                       "valueScore":  null,
                       "url":  "https://www.canadacomputers.com/en/desktop-laptop-internal-ssds/246631/samsung-990-pro-4tb-with-heatsink-m-2-nvme-pcie-4-0-ssd-mz-v9p4t0cw.html",
-                      "lastUpdated":  "2026-12-28 11:47:50"
+                      "lastUpdated":  "2026-12-30 10:30:18"
                   }
               ]
 };

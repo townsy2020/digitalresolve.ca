@@ -142,6 +142,8 @@
     var curEl = document.getElementById('hevc-reclaim-current');
     var runEl = document.getElementById('hevc-reclaim-lastrun');
     var migEl = document.getElementById('hevc-codec-migration');
+    var candCountEl = document.getElementById('hevc-candidates-count');
+    var candBodyEl = document.getElementById('hevc-candidates-body');
     var recentEl = document.getElementById('hevc-reclaim-recent');
     var runBtn = document.getElementById('btn-hevc-reclaim-run');
     if (!badgeEl || !gbEl || !filesEl || !curEl || !runEl) return;
@@ -160,6 +162,10 @@
       if (migEl) {
         migEl.innerHTML = '';
         migEl.style.display = 'none';
+      }
+      if (candCountEl) candCountEl.textContent = '';
+      if (candBodyEl) {
+        candBodyEl.innerHTML = '<div style="font-size:0.72rem;color:#64748b;">Reclaim candidates unavailable while sensor is offline.</div>';
       }
       if (recentEl) {
         recentEl.innerHTML = '<div style="font-size:0.72rem;color:#64748b;">Recent conversions unavailable while sensor is offline.</div>';
@@ -257,6 +263,42 @@
       }
     }
 
+    if (candBodyEl) {
+      var candidates = (sensor.codecMix && Array.isArray(sensor.codecMix.topCandidates)) ? sensor.codecMix.topCandidates : [];
+      if (candCountEl) candCountEl.textContent = '(' + candidates.length + ')';
+      if (candidates.length === 0) {
+        candBodyEl.innerHTML = '<div style="font-size:0.72rem;color:#94a3b8;">No large H.264/Remux reclaim candidates detected.</div>';
+      } else {
+        var candRows = '';
+        for (var ci = 0; ci < candidates.length; ci++) {
+          var cand = candidates[ci] || {};
+          var cName = String(cand.name || 'Unknown');
+          var cCodec = String(cand.codec || '--');
+          var cSize = Number(cand.sizeGB || 0).toFixed(1);
+          var cSave = Number(cand.estSaveGB || 0).toFixed(1);
+          candRows +=
+            '<tr style="border-top:1px solid rgba(255,255,255,0.05);">' +
+              '<td style="padding:6px 8px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escapeHtml(cName) + '">' + escapeHtml(cName) + '</td>' +
+              '<td style="padding:6px 6px;"><span class="mono" style="font-size:0.66rem;padding:1px 6px;border-radius:9999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28);color:#7dd3fc;">' + escapeHtml(cCodec) + '</span></td>' +
+              '<td class="mono" style="padding:6px 6px;text-align:right;color:#cbd5e1;white-space:nowrap;">' + cSize + ' GB</td>' +
+              '<td class="mono" style="padding:6px 8px;text-align:right;color:#6ee7b7;font-weight:700;white-space:nowrap;">~' + cSave + ' GB</td>' +
+            '</tr>';
+        }
+        candBodyEl.innerHTML =
+          '<div style="overflow-x:auto;max-width:100%;border:1px solid rgba(255,255,255,0.06);border-radius:8px;background:rgba(2,6,23,0.42);">' +
+            '<table style="width:100%;border-collapse:collapse;font-size:0.72rem;text-align:left;table-layout:fixed;">' +
+              '<thead><tr style="background:rgba(15,23,42,0.85);color:#94a3b8;">' +
+                '<th style="padding:6px 8px;">File</th>' +
+                '<th style="padding:6px 6px;width:58px;">Codec</th>' +
+                '<th style="padding:6px 6px;width:62px;text-align:right;">Size</th>' +
+                '<th style="padding:6px 8px;width:70px;text-align:right;">Est. Save</th>' +
+              '</tr></thead>' +
+              '<tbody>' + candRows + '</tbody>' +
+            '</table>' +
+          '</div>';
+      }
+    }
+
     if (recentEl) {
       var recent = Array.isArray(sensor.recentConversions) ? sensor.recentConversions.slice(0, 5) : [];
       if (recent.length === 0) {
@@ -300,7 +342,31 @@
     var runEl = document.getElementById('bm-backup-lastrun');
     var drainBtn = document.getElementById('btn-bm-hot-drain');
     var backupBtn = document.getElementById('btn-bm-run-backup');
+    var nucPillEl = document.getElementById('bm-nuc-status-pill');
+    var nucSumEl = document.getElementById('bm-nuc-summary');
+    var nucSnapEl = document.getElementById('bm-nuc-snapshot');
+    var dskPillEl = document.getElementById('bm-desktop-status-pill');
+    var dskSumEl = document.getElementById('bm-desktop-summary');
+    var dskSnapEl = document.getElementById('bm-desktop-snapshot');
     if (!badgeEl || !imgEl || !hotEl || !drainEl || !runEl) return;
+
+    function styleHostPill(el, statusText, isPending) {
+      if (!el) return;
+      el.textContent = statusText;
+      if (isPending) {
+        el.style.background = 'rgba(148, 163, 184, 0.14)';
+        el.style.borderColor = 'rgba(148, 163, 184, 0.3)';
+        el.style.color = '#cbd5e1';
+      } else if (/^(success|ok|healthy|protected)$/i.test(statusText)) {
+        el.style.background = 'rgba(16, 185, 129, 0.14)';
+        el.style.borderColor = 'rgba(16, 185, 129, 0.34)';
+        el.style.color = '#6ee7b7';
+      } else {
+        el.style.background = 'rgba(245, 158, 11, 0.14)';
+        el.style.borderColor = 'rgba(245, 158, 11, 0.34)';
+        el.style.color = '#fbbf24';
+      }
+    }
 
     if (!sensor) {
       badgeEl.textContent = 'Unavailable';
@@ -315,6 +381,12 @@
       drainEl.style.color = '#94a3b8';
       runEl.textContent = errText ? ('Sensor offline (' + errText + ')') : 'Sensor offline';
       runEl.style.color = '#94a3b8';
+      styleHostPill(nucPillEl, 'Offline', false);
+      if (nucSumEl) { nucSumEl.textContent = '--'; nucSumEl.style.color = '#94a3b8'; }
+      if (nucSnapEl) { nucSnapEl.textContent = 'Snapshot: --'; nucSnapEl.title = ''; }
+      styleHostPill(dskPillEl, 'Pending', true);
+      if (dskSumEl) { dskSumEl.textContent = '--'; dskSumEl.style.color = '#94a3b8'; }
+      if (dskSnapEl) { dskSnapEl.textContent = 'Snapshot: --'; dskSnapEl.title = ''; }
       if (drainBtn && !bmSubmitting.drain) {
         drainBtn.textContent = 'Drain Hot Tier';
         drainBtn.disabled = false;
@@ -392,6 +464,49 @@
       runEl.textContent = lastStatus ? ('No timestamp (' + lastStatus + ')') : 'Not recorded';
       runEl.title = '';
       runEl.style.color = '#94a3b8';
+    }
+
+    styleHostPill(nucPillEl, lastStatus || (imgGb > 0 ? 'Protected' : 'Pending'), !lastStatus && imgGb <= 0);
+    if (nucSumEl) {
+      var nucParts = [imgGb.toFixed(1) + ' GB'];
+      if (lastTs) nucParts.push(fmtRel(lastTs));
+      nucSumEl.textContent = nucParts.join(' • ');
+      nucSumEl.style.color = imgGb > 0 ? '#6ee7b7' : '#fbbf24';
+    }
+    if (nucSnapEl) {
+      var nucSnapTxt = sensor.latestSnapshot ? ('Snapshot: ' + String(sensor.latestSnapshot)) : 'Snapshot: --';
+      nucSnapEl.textContent = nucSnapTxt;
+      nucSnapEl.title = nucSnapTxt;
+    }
+
+    var dsk = (sensor.desktop && typeof sensor.desktop === 'object') ? sensor.desktop : null;
+    if (!dsk) {
+      styleHostPill(dskPillEl, 'Pending', true);
+      if (dskSumEl) {
+        dskSumEl.textContent = '--';
+        dskSumEl.style.color = '#94a3b8';
+      }
+      if (dskSnapEl) {
+        dskSnapEl.textContent = 'Snapshot: --';
+        dskSnapEl.title = '';
+      }
+    } else {
+      var dskStatus = dsk.lastBackupStatus ? String(dsk.lastBackupStatus) : 'Pending';
+      var dskHasGb = dsk.imageGB != null && isFinite(Number(dsk.imageGB));
+      var dskGb = dskHasGb ? Number(dsk.imageGB) : 0;
+      var dskTs = dsk.lastBackupTs ? String(dsk.lastBackupTs) : '';
+      styleHostPill(dskPillEl, dskStatus, dskStatus === 'Pending');
+      if (dskSumEl) {
+        var dskText = dskHasGb ? (dskGb.toFixed(1) + ' GB') : '--';
+        if (dskTs) dskText += ' • ' + fmtRel(dskTs);
+        dskSumEl.textContent = dskText;
+        dskSumEl.style.color = dskHasGb && dskGb > 0 ? '#6ee7b7' : '#cbd5e1';
+      }
+      if (dskSnapEl) {
+        var dskSnapTxt = dsk.latestSnapshot ? ('Snapshot: ' + String(dsk.latestSnapshot)) : 'Snapshot: --';
+        dskSnapEl.textContent = dskSnapTxt;
+        dskSnapEl.title = dskSnapTxt;
+      }
     }
   }
 
@@ -579,7 +694,105 @@
       btn.disabled = false;
       btn.textContent = origText;
       loadStorageSensors();
+      loadBackupLog();
     }, 3000);
+  }
+
+  async function fetchBackupLog() {
+    var bases = getApiBases();
+    var lastErr = null;
+    for (var i = 0; i < bases.length; i++) {
+      var url = bases[i] + '/api/storage/backup-log';
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
+      try {
+        var opts = { method: 'GET', cache: 'no-store', credentials: getCredentialsMode(url) };
+        if (ctrl) opts.signal = ctrl.signal;
+        var res = await fetch(url, opts);
+        if (tid) clearTimeout(tid);
+        if (!res.ok) {
+          lastErr = 'HTTP ' + res.status;
+          continue;
+        }
+        var ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.indexOf('application/json') === -1) {
+          lastErr = 'SSO Auth Required';
+          continue;
+        }
+        var data = await res.json();
+        if (data && data.ok && Array.isArray(data.lines)) {
+          return { ok: true, data: data };
+        }
+        lastErr = (data && data.message) ? String(data.message) : 'Invalid payload';
+      } catch (err) {
+        if (tid) clearTimeout(tid);
+        lastErr = err && err.message ? err.message : 'Network error';
+      }
+    }
+    return { ok: false, error: lastErr || 'Unavailable' };
+  }
+
+  function renderBackupLog(payload, errText) {
+    var bodyEl = document.getElementById('bm-activity-log-body');
+    var countEl = document.getElementById('bm-activity-log-count');
+    var updEl = document.getElementById('bm-activity-log-updated');
+    if (!bodyEl) return;
+
+    if (!payload) {
+      if (countEl) countEl.textContent = '(offline)';
+      if (updEl) updEl.textContent = '';
+      bodyEl.innerHTML = '<div style="color:#94a3b8;">Recent activity log unavailable (' + escapeHtml(errText || 'Offline') + ').</div>';
+      return;
+    }
+
+    var lines = Array.isArray(payload.lines) ? payload.lines : [];
+    if (countEl) {
+      countEl.textContent = '(' + lines.length + ' ' + (lines.length === 1 ? 'entry' : 'entries') + ')';
+    }
+    if (updEl) {
+      updEl.textContent = payload.updatedAt ? ('• ' + fmtRel(payload.updatedAt)) : '';
+    }
+
+    if (lines.length === 0) {
+      bodyEl.innerHTML = '<div style="color:#94a3b8;">No recent drain or backup log entries recorded yet.</div>';
+      return;
+    }
+
+    var pillMap = {
+      'drain': { label: 'Drain', bg: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.34)', color: '#7dd3fc' },
+      'hot-drain': { label: 'Hot-Drain', bg: 'rgba(245,158,11,0.14)', border: 'rgba(245,158,11,0.34)', color: '#fbbf24' },
+      'backup': { label: 'Backup', bg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.34)', color: '#6ee7b7' }
+    };
+
+    var rowsHtml = '';
+    for (var i = 0; i < lines.length; i++) {
+      var item = lines[i] || {};
+      var src = String(item.source || 'log').toLowerCase();
+      var pill = pillMap[src] || { label: src, bg: 'rgba(148,163,184,0.14)', border: 'rgba(148,163,184,0.3)', color: '#cbd5e1' };
+      var borderBottom = (i < lines.length - 1) ? 'border-bottom:1px solid rgba(255,255,255,0.05);' : '';
+      rowsHtml +=
+        '<div style="display:flex;align-items:flex-start;gap:7px;padding:4px 0;' + borderBottom + 'min-width:0;">' +
+          '<span style="flex-shrink:0;font-size:0.63rem;font-weight:700;padding:1px 6px;border-radius:9999px;background:' + pill.bg + ';border:1px solid ' + pill.border + ';color:' + pill.color + ';line-height:1.35;">' + escapeHtml(pill.label) + '</span>' +
+          '<span style="min-width:0;flex:1;color:#cbd5e1;word-break:break-word;overflow-wrap:anywhere;">' + escapeHtml(item.text || '') + '</span>' +
+        '</div>';
+    }
+    bodyEl.innerHTML = rowsHtml;
+  }
+
+  var fetchingBackupLog = false;
+  async function loadBackupLog() {
+    if (!document.getElementById('bm-activity-log-body') || fetchingBackupLog) return;
+    fetchingBackupLog = true;
+    try {
+      var res = await fetchBackupLog();
+      if (res.ok) {
+        renderBackupLog(res.data, '');
+      } else {
+        renderBackupLog(null, res.error);
+      }
+    } finally {
+      fetchingBackupLog = false;
+    }
   }
 
   function triggerHotDrain(btn) {
@@ -770,7 +983,7 @@
         '<button type="button" class="btn btn-secondary" id="btn-intel-retry" style="font-size:0.76rem;padding:6px 12px;">Retry</button>' +
       '</div>';
     var btn = document.getElementById('btn-intel-retry');
-    if (btn) btn.addEventListener('click', function () { loadAndRender(); loadHevcReclaim(); });
+    if (btn) btn.addEventListener('click', function () { loadAndRender(); loadHevcReclaim(); loadBackupLog(); });
   }
 
   var fetching = false;
@@ -825,10 +1038,17 @@
     if (bmBackupBtn) {
       bmBackupBtn.addEventListener('click', function () { triggerBareMetalBackup(bmBackupBtn); });
     }
+    var bmLogDrawer = document.getElementById('bm-activity-log-drawer');
+    if (bmLogDrawer) {
+      bmLogDrawer.addEventListener('toggle', function () {
+        if (bmLogDrawer.open) loadBackupLog();
+      });
+    }
     loadAndRender();
     loadHevcReclaim();
+    loadBackupLog();
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(loadAndRender, REFRESH_MS);
+    pollTimer = setInterval(function () { loadAndRender(); loadBackupLog(); }, REFRESH_MS);
     if (hevcTimer) clearInterval(hevcTimer);
     hevcTimer = setInterval(loadHevcReclaim, HEVC_REFRESH_MS);
     document.addEventListener('visibilitychange', function () {
@@ -838,7 +1058,8 @@
       } else {
         if (!pollTimer) {
           loadAndRender();
-          pollTimer = setInterval(loadAndRender, REFRESH_MS);
+          loadBackupLog();
+          pollTimer = setInterval(function () { loadAndRender(); loadBackupLog(); }, REFRESH_MS);
         }
         if (!hevcTimer) {
           loadHevcReclaim();
