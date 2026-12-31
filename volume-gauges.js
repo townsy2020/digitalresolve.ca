@@ -361,8 +361,8 @@
     var detailNote = '';
 
     if (spec.id === 'prtg_2126') {
-      var valStr = String((sensor && sensor.value) || '');
-      var msgStr = String((sensor && sensor.message) || '');
+      var valStr = String((sensor && sensor.value) || '').replace(/,/g, '');
+      var msgStr = String((sensor && sensor.message) || '').replace(/,/g, '');
 
       var valTb = valStr.match(/(\d+(?:\.\d+)?)\s*TB/i);
       var valGb = valStr.match(/(\d+(?:\.\d+)?)\s*GB?/i);
@@ -392,8 +392,8 @@
       var tempMatch = msgStr.match(/MaxHDD\s+(\d+C)/i);
       detailNote = tempMatch ? ('RAID5 • MaxHDD ' + tempMatch[1]) : 'RAID5 Pool (Drives 1-6)';
     } else {
-      var sVal = String((sensor && sensor.value) || '');
-      var sMsg = String((sensor && sensor.message) || '');
+      var sVal = String((sensor && sensor.value) || '').replace(/,/g, '');
+      var sMsg = String((sensor && sensor.message) || '').replace(/,/g, '');
       isAsleep = Boolean(
         sensor && (
           sensor.status === 'paused' ||
