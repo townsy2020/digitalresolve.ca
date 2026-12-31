@@ -133,6 +133,148 @@
     };
   }
 
+  function renderHevcSparkline(sparkEl, sensor) {
+    if (!sparkEl) return;
+    if (!sensor) {
+      sparkEl.innerHTML = '';
+      sparkEl.style.display = 'none';
+      return;
+    }
+
+    var totalSavedGB = 0;
+    if (typeof sensor.totalSavedGB === 'number' && !isNaN(sensor.totalSavedGB)) {
+      totalSavedGB = sensor.totalSavedGB;
+    } else if (typeof sensor.valueNum === 'number' && !isNaN(sensor.valueNum)) {
+      totalSavedGB = sensor.valueNum;
+    } else {
+      var parsedVal = parseFloat(String(sensor.value || '').replace(/[^0-9.-]/g, ''));
+      if (!isNaN(parsedVal)) totalSavedGB = parsedVal;
+    }
+    totalSavedGB = Math.max(0, totalSavedGB);
+
+    var rawConvs = Array.isArray(sensor.recentConversions) ? sensor.recentConversions : [];
+    // Recent conversions arrive newest-first; reverse first so ties keep chronological order.
+    var ordered = rawConvs.slice().reverse().sort(function (a, b) {
+      var ta = Date.parse(String((a && a.timestamp) || '').replace(' ', 'T'));
+      var tb = Date.parse(String((b && b.timestamp) || '').replace(' ', 'T'));
+      if (!isNaN(ta) && !isNaN(tb) && ta !== tb) return ta - tb;
+      return String((a && a.timestamp) || '').localeCompare(String((b && b.timestamp) || ''));
+    });
+
+    sparkEl.style.display = 'block';
+
+    if (ordered.length < 2) {
+      sparkEl.innerHTML =
+        '<div style="background:rgba(2,6,23,0.45);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;">' +
+          '<span style="font-size:0.67rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">Cumulative Reclaim History</span>' +
+          '<span style="font-size:0.71rem;color:#64748b;">Baseline: <span class="mono" style="color:#7dd3fc;font-weight:600;">' + totalSavedGB.toFixed(2) + ' GB</span> reclaimed — trend line appears after 2+ logged conversions.</span>' +
+        '</div>';
+      return;
+    }
+
+    var sumRecent = 0;
+    for (var si = 0; si < ordered.length; si++) {
+      sumRecent += Math.max(0, Number((ordered[si] && ordered[si].savedGB) || 0));
+    }
+    var anchorTotal = totalSavedGB > 0 ? totalSavedGB : sumRecent;
+    var points = [];
+    var running = anchorTotal;
+    for (var ri = ordered.length - 1; ri >= 0; ri--) {
+      var conv = ordered[ri] || {};
+      var stepSaved = Math.max(0, Number(conv.savedGB) || 0);
+      points.unshift({
+        cumGB: Math.max(0, running),
+        savedGB: stepSaved,
+        name: String(conv.name || 'video'),
+        timestamp: String(conv.timestamp || '')
+      });
+      running = Math.max(0, running - stepSaved);
+    }
+
+    var minVal = points[0].cumGB;
+    var maxVal = points[points.length - 1].cumGB;
+    for (var pi = 0; pi < points.length; pi++) {
+      if (points[pi].cumGB < minVal) minVal = points[pi].cumGB;
+      if (points[pi].cumGB > maxVal) maxVal = points[pi].cumGB;
+    }
+    var yBase = Math.max(0, minVal * 0.85);
+    var ySpan = Math.max(0.5, maxVal - yBase);
+
+    var svgW = 1000;
+    var svgH = 100;
+    var padXPct = 1.5;
+    var padTopPct = 14;
+    var padBotPct = 14;
+    var plotWPct = 100 - padXPct * 2;
+    var plotHPct = 100 - padTopPct - padBotPct;
+
+    var coords = [];
+    for (var ci = 0; ci < points.length; ci++) {
+      var xPct = points.length === 1 ? 50 : (padXPct + (ci / (points.length - 1)) * plotWPct);
+      var normY = (points[ci].cumGB - yBase) / ySpan;
+      var yPct = padTopPct + (1 - Math.max(0, Math.min(1, normY))) * plotHPct;
+      coords.push({
+        xPct: Number(xPct.toFixed(2)),
+        yPct: Number(yPct.toFixed(2)),
+        xSvg: Number((xPct * 10).toFixed(1)),
+        ySvg: Number(yPct.toFixed(1)),
+        pt: points[ci]
+      });
+    }
+
+    var polyPts = coords.map(function (c) { return c.xSvg + ',' + c.ySvg; }).join(' ');
+    var baseYSvg = 100 - padBotPct + 4;
+    var areaPts = coords[0].xSvg + ',' + baseYSvg + ' ' + polyPts + ' ' + coords[coords.length - 1].xSvg + ',' + baseYSvg;
+
+    var dotsHtml = '';
+    for (var di = 0; di < coords.length; di++) {
+      var cd = coords[di];
+      var isLast = di === coords.length - 1;
+      var tip = cd.pt.name + ' (+' + cd.pt.savedGB.toFixed(2) + ' GB \u2192 ' + cd.pt.cumGB.toFixed(2) + ' GB)' + (cd.pt.timestamp ? ' • ' + cd.pt.timestamp : '');
+      if (isLast) {
+        dotsHtml += '<span title="' + escapeHtml(tip) + '" style="position:absolute;left:' + cd.xPct + '%;top:' + cd.yPct + '%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:#6ee7b7;border:1.5px solid #0f172a;box-shadow:0 0 0 4px rgba(110,231,183,0.22);box-sizing:content-box;pointer-events:auto;"></span>';
+      } else {
+        dotsHtml += '<span title="' + escapeHtml(tip) + '" style="position:absolute;left:' + cd.xPct + '%;top:' + cd.yPct + '%;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;background:#38bdf8;border:1.5px solid #0f172a;box-sizing:content-box;pointer-events:auto;"></span>';
+      }
+    }
+
+    var fmtShortTs = function (ts, fallback) {
+      var s = String(ts || '').trim();
+      var m = s.match(/^\d{4}-(\d{2}-\d{2})\s+(\d{2}:\d{2})/);
+      return m ? (m[1] + ' ' + m[2]) : (s ? s.slice(0, 16) : fallback);
+    };
+    var startLabel = points[0].cumGB.toFixed(2) + ' GB';
+    var endLabel = anchorTotal.toFixed(2) + ' GB';
+    var startTs = fmtShortTs(points[0].timestamp, 'Start');
+    var endTs = fmtShortTs(points[points.length - 1].timestamp, 'Now');
+
+    sparkEl.innerHTML =
+      '<div style="background:rgba(2,6,23,0.45);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:9px 11px;min-width:0;max-width:100%;overflow:hidden;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin-bottom:5px;">' +
+          '<span style="font-size:0.67rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">Cumulative Reclaim History</span>' +
+          '<span class="mono" style="font-size:0.69rem;font-weight:600;color:#7dd3fc;">' + escapeHtml(startLabel) + ' &rarr; <span style="color:#6ee7b7;font-weight:700;">' + escapeHtml(endLabel) + '</span></span>' +
+        '</div>' +
+        '<div style="position:relative;width:100%;height:64px;">' +
+          '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" preserveAspectRatio="none" role="img" aria-label="Cumulative HEVC GB reclaimed sparkline from ' + escapeHtml(startLabel) + ' to ' + escapeHtml(endLabel) + '" style="width:100%;height:100%;display:block;overflow:visible;">' +
+            '<defs>' +
+              '<linearGradient id="hevc-reclaim-spark-grad" x1="0" y1="0" x2="0" y2="1">' +
+                '<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"></stop>' +
+                '<stop offset="100%" stop-color="#38bdf8" stop-opacity="0.01"></stop>' +
+              '</linearGradient>' +
+            '</defs>' +
+            '<line x1="15" y1="' + baseYSvg + '" x2="985" y2="' + baseYSvg + '" stroke="rgba(148,163,184,0.14)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"></line>' +
+            '<polygon points="' + areaPts + '" fill="url(#hevc-reclaim-spark-grad)"></polygon>' +
+            '<polyline points="' + polyPts + '" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>' +
+          '</svg>' +
+          dotsHtml +
+        '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;font-size:0.65rem;color:#64748b;min-width:0;">' +
+          '<span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Start: ' + escapeHtml(startLabel) + ' (' + escapeHtml(startTs) + ')</span>' +
+          '<span class="mono" style="color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;">Total: ' + escapeHtml(endLabel) + ' (' + escapeHtml(endTs) + ')</span>' +
+        '</div>' +
+      '</div>';
+  }
+
   function renderHevcReclaim(sensor, errText) {
     var card = document.getElementById(HEVC_CARD_ID);
     if (!card) return;
@@ -141,6 +283,7 @@
     var filesEl = document.getElementById('hevc-reclaim-files');
     var curEl = document.getElementById('hevc-reclaim-current');
     var runEl = document.getElementById('hevc-reclaim-lastrun');
+    var sparkEl = document.getElementById('hevc-reclaim-sparkline');
     var migEl = document.getElementById('hevc-codec-migration');
     var candCountEl = document.getElementById('hevc-candidates-count');
     var candBodyEl = document.getElementById('hevc-candidates-body');
@@ -159,6 +302,7 @@
       curEl.title = curEl.textContent;
       curEl.style.color = '#94a3b8';
       runEl.textContent = '--';
+      renderHevcSparkline(sparkEl, null);
       if (migEl) {
         migEl.innerHTML = '';
         migEl.style.display = 'none';
@@ -221,6 +365,8 @@
     }
 
     runEl.textContent = parsed.lastRun || '--';
+
+    renderHevcSparkline(sparkEl, sensor);
 
     if (migEl) {
       var cm = (sensor && sensor.codecMix && Number(sensor.codecMix.totalGB) > 0) ? sensor.codecMix : null;

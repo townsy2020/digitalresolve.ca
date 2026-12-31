@@ -425,6 +425,9 @@
         </div>
       </section>
 
+      <!-- PRTG-Style Radial Free-Space Gauge Grid -->
+      <section id="prtg-volume-gauges-card" aria-label="PRTG-Style Radial Free-Space Gauges"></section>
+
       <!-- Toolbar -->
       <section class="storage-toolbar" aria-label="Flow Filters and Controls">
         <div class="storage-filter-pills" id="storage-filter-pills" role="tablist" aria-label="Pipeline Categories">
@@ -757,6 +760,7 @@
               <div id="hevc-reclaim-lastrun" class="mono" style="font-size: 0.8rem; font-weight: 600; color: #cbd5e1; margin-top: 2px;">--</div>
             </div>
           </div>
+          <div id="hevc-reclaim-sparkline" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);"></div>
           <div id="hevc-codec-migration" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);"></div>
           <details id="hevc-candidates-drawer" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06);">
             <summary style="cursor: pointer; font-size: 0.72rem; font-weight: 700; color: #cbd5e1; user-select: none;">Top Reclaim Candidates (Largest First) <span id="hevc-candidates-count" class="mono" style="font-size: 0.68rem; color: #7dd3fc; font-weight: 600; margin-left: 6px;"></span></summary>
@@ -840,9 +844,9 @@
           <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.2.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,204 Lines of Code (HTML: 38,582 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,223 Lines of Code (HTML: 38,601 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,204</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,223</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -3093,7 +3097,8 @@
   </div>
   <script src="app.js?v=3.2.0"></script>
   <script src="storage-flow.js?v=3.2.0"></script>
-  <script src="storage-intelligence.js?v=3.2.0"></script>
+  <script src="storage-intelligence.js?v=3.2.1"></script>
+  <script src="volume-gauges.js?v=3.2.2"></script>
   <script src="command-palette.js?v=3.2.0"></script>
 </body>
 </html>
