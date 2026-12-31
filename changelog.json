@@ -1,7 +1,30 @@
 {
-    "updatedAt":  "2026-12-31T03:38:00Z",
-    "currentVersion":  "v3.3.0",
+    "updatedAt":  "2026-12-31T22:57:32Z",
+    "currentVersion":  "v3.3.1",
     "releases":  [
+                     {
+                         "version":  "v3.3.1",
+                         "date":  "December 31, 2026",
+                         "title":  "QNAP Hardening, 105/105 Script Coverage Strip, DMARC \u0026 NTP Sync",
+                         "changes":  [
+                                         {
+                                             "label":  "Sensors Posture Strip",
+                                             "text":  "Added live Automation Script Coverage (NUC 73/73 + Desktop 32/32 = 105/105 OK with PRTG #2149/#2176 deep-links) and QNAP TS-639 Hardened Posture card (PRTG #2126) to sensors.html."
+                                         },
+                                         {
+                                             "label":  "Volume Gauge Comma Fix",
+                                             "text":  "Fixed thousands-comma parsing in volume-gauges.js so \u003e1,000 GB volumes (QNAP RAID5 at 1.97 TB free) display accurately instead of truncating."
+                                         },
+                                         {
+                                             "label":  "QNAP TS-639 Optimization",
+                                             "text":  "Enabled dual-NIC bond0 balance-alb (2 Gbps aggregate + failover), RAID5 internal write-intent bitmap, SMB3 async I/O, noatime remount, 1024 NIC rings, persistent tune_qnap.sh, and +1.13 TB thin-LUN hole-punch reclaim."
+                                         },
+                                         {
+                                             "label":  "Security \u0026 Time Hardening",
+                                             "text":  "Published Office 365 monitor-only DMARC record on digitalresolve.ca, tightened Desktop/NUC NTP to time.cloudflare.com + ca.pool.ntp.org, and packaged reusable Invoke-QnapLunReclaim.ps1."
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.3.0",
                          "date":  "December 30, 2026",
