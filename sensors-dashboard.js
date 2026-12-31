@@ -124,6 +124,109 @@
     return 'UP';
   }
 
+  function findPrtgSensorById(idNum) {
+    var list = (state.data && Array.isArray(state.data.sensors)) ? state.data.sensors : [];
+    var target = String(idNum);
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s) continue;
+      var sid = String(s.id || '');
+      if (String(s.prtgId || '') === target || sid === ('prtg_' + target) || sid === ('prtg-' + target) || sid === target) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  function renderPostureStrip() {
+    var host = document.getElementById('sns-posture-strip');
+    if (!host) return;
+    var sNuc = findPrtgSensorById(2149);
+    var sDesk = findPrtgSensorById(2176);
+    var sQnap = findPrtgSensorById(2126);
+    var sQnapTherm = findPrtgSensorById(2167);
+    if (!sNuc && !sDesk && !sQnap) {
+      host.style.display = 'none';
+      return;
+    }
+
+    var nucMsg = String((sNuc && (sNuc.message || sNuc.lastMessage)) || '');
+    var deskMsg = String((sDesk && (sDesk.message || sDesk.lastMessage)) || '');
+    var qnapMsg = String((sQnap && (sQnap.message || sQnap.lastMessage)) || '');
+    var qThermMsg = String((sQnapTherm && (sQnapTherm.message || sQnapTherm.lastMessage)) || '');
+
+    var nucTotal = 0, nucFailed = 0;
+    var mNucOk = nucMsg.match(/All\s+(\d+)\s+scripts\s+OK/i);
+    var mNucFail = nucMsg.match(/FAILED\s*\((\d+)\/(\d+)\)/i);
+    if (mNucFail) { nucFailed = parseInt(mNucFail[1], 10) || 0; nucTotal = parseInt(mNucFail[2], 10) || 0; }
+    else if (mNucOk) { nucTotal = parseInt(mNucOk[1], 10) || 0; }
+
+    var deskTotal = 0, deskOk = 0, deskFailed = 0;
+    var mDeskOk = deskMsg.match(/Scripts=(\d+)\/(\d+)\s+OK/i);
+    var mDeskFail = deskMsg.match(/FAILED\s+Desktop\s+Scripts\s*\((\d+)\/(\d+)\)/i);
+    if (mDeskFail) { deskFailed = parseInt(mDeskFail[1], 10) || 0; deskTotal = parseInt(mDeskFail[2], 10) || 0; deskOk = Math.max(0, deskTotal - deskFailed); }
+    else if (mDeskOk) { deskOk = parseInt(mDeskOk[1], 10) || 0; deskTotal = parseInt(mDeskOk[2], 10) || 0; }
+
+    var totScripts = nucTotal + deskTotal;
+    var totFailed = nucFailed + deskFailed;
+    var totOk = Math.max(0, totScripts - totFailed);
+    var scriptColor = totFailed > 0 ? '#f87171' : '#34d399';
+    var scriptBorder = totFailed > 0 ? 'rgba(248,113,113,0.45)' : 'rgba(52,211,153,0.35)';
+    var scriptHeadline = totScripts > 0
+      ? (totOk + '/' + totScripts + ' Scripts ' + (totFailed > 0 ? ('(' + totFailed + ' Failed)') : 'OK'))
+      : 'Monitoring Active';
+    var scriptSub = 'NUC: ' + (nucTotal ? ((nucTotal - nucFailed) + '/' + nucTotal) : '--') +
+      ' • Desktop: ' + (deskTotal ? (deskOk + '/' + deskTotal) : 'Sleep/Idle');
+
+    var qFreeMatch = qnapMsg.match(/([\d.,]+)\s*G\/([\d.]+)%\s*free/i) || qnapMsg.match(/Free\s+([\d.,]+)\s*(GB|TB)\s*\(([\d.]+)%\)/i);
+    var qTempMatch = qnapMsg.match(/MaxHDD\s*(\d+(?:\.\d+)?)\s*C/i) || qThermMsg.match(/HDD\s*(\d+(?:\.\d+)?)\s*C/i);
+    var qStatus = (sQnap && sQnap.status) ? String(sQnap.status).toLowerCase() : 'up';
+    var qColor = qStatus === 'down' ? '#f87171' : (qStatus === 'warn' ? '#fbbf24' : '#38bdf8');
+    var qHeadline = 'RAID5 Online';
+    if (qFreeMatch) {
+      if (qFreeMatch[3]) {
+        qHeadline = qFreeMatch[1] + ' ' + qFreeMatch[2] + ' Free (' + qFreeMatch[3] + '%)';
+      } else {
+        var freeGb = parseFloat(String(qFreeMatch[1]).replace(/,/g, ''));
+        var freeLbl = (!isNaN(freeGb) && freeGb >= 1000) ? ((freeGb / 1024).toFixed(2) + ' TB') : (qFreeMatch[1] + ' GB');
+        qHeadline = freeLbl + ' Free (' + qFreeMatch[2] + '%)';
+      }
+    }
+    var qTempStr = qTempMatch ? (' • MaxHDD ' + qTempMatch[1] + '°C') : '';
+
+    var chipStyle = 'display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:0.7rem;font-weight:600;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.25);color:#cbd5e1;white-space:nowrap;';
+    var linkStyle = 'font-size:0.72rem;color:#7dd3fc;text-decoration:none;font-weight:600;white-space:nowrap;';
+
+    host.style.display = 'block';
+    host.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">' +
+        '<div style="background:rgba(15,23,42,0.68);border:1px solid ' + scriptBorder + ';border-radius:12px;padding:12px 15px;display:flex;flex-direction:column;gap:6px;min-width:0;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+            '<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;font-weight:700;">Automation Script Coverage</span>' +
+            '<span style="display:inline-flex;gap:10px;align-items:center;">' +
+              '<a href="https://prtg-lan.digitalresolve.ca/sensor.htm?id=2149&amp;tabid=1" target="_blank" rel="noopener noreferrer" style="' + linkStyle + '">PRTG #2149 &nearr;</a>' +
+              '<a href="https://prtg-lan.digitalresolve.ca/sensor.htm?id=2176&amp;tabid=1" target="_blank" rel="noopener noreferrer" style="' + linkStyle + '">PRTG #2176 &nearr;</a>' +
+            '</span>' +
+          '</div>' +
+          '<div class="mono" style="font-size:1.05rem;font-weight:800;color:' + scriptColor + ';overflow-wrap:anywhere;">' + esc(scriptHeadline) + '</div>' +
+          '<div style="font-size:0.76rem;color:#cbd5e1;">' + esc(scriptSub) + '</div>' +
+        '</div>' +
+        '<div style="background:rgba(15,23,42,0.68);border:1px solid rgba(56,189,248,0.32);border-radius:12px;padding:12px 15px;display:flex;flex-direction:column;gap:6px;min-width:0;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+            '<span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;font-weight:700;">QNAP TS-639 Hardened Posture</span>' +
+            '<a href="https://prtg-lan.digitalresolve.ca/sensor.htm?id=2126&amp;tabid=1" target="_blank" rel="noopener noreferrer" style="' + linkStyle + '">PRTG #2126 &nearr;</a>' +
+          '</div>' +
+          '<div class="mono" style="font-size:1.05rem;font-weight:800;color:' + qColor + ';overflow-wrap:anywhere;">' + esc(qHeadline + qTempStr) + '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:5px;">' +
+            '<span style="' + chipStyle + '">bond0 balance-alb (2 Gbps)</span>' +
+            '<span style="' + chipStyle + '">RAID5 Internal Bitmap</span>' +
+            '<span style="' + chipStyle + '">SMB3 + AIO</span>' +
+            '<span style="' + chipStyle + '">noatime • 1024 Rings</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
   function renderKpisAndBanner() {
     var d = state.data;
     if (!d) return;
@@ -566,6 +669,7 @@
       }
     }
     renderKpisAndBanner();
+    renderPostureStrip();
     renderQbitPanel();
     renderStoragePanel();
     renderFilterPills();
