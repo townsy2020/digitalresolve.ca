@@ -27,6 +27,7 @@
     { id: 'prtg_2126', title: 'QNAP RAID5 Pool (Shares)', host: 'QNAP NAS', hostTone: 'amber', nodeId: 'qnap', drivePrefix: 'RAID5' },
     { id: 'desk_disk_c', title: 'Desktop C: (OS NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'C:', fallbackTotalGB: 464.8 },
     { id: 'desk_disk_d', title: 'Desktop D: (6 TB Data)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'D:', fallbackTotalGB: 5588.9 },
+    { id: 'desk_disk_e', title: 'Desktop E: (Backups)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'E:', fallbackTotalGB: 2048.0 },
     { id: 'desk_disk_f', title: 'Desktop F: (AI NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'F:', fallbackTotalGB: 465.7 }
   ];
 
@@ -251,9 +252,12 @@
       '}',
       '.prtg-vg-banner.warn { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.34); color: #fde68a; }',
       '.prtg-vg-banner.offline { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.32); color: #fca5a5; }',
+      '@media (min-width: 1100px) {',
+      '  .prtg-vg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }',
+      '}',
       '@media (max-width: 640px) {',
       '  #' + CONTAINER_ID + ' { padding: 14px 12px; }',
-      '  .prtg-vg-grid { grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; }',
+      '  .prtg-vg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }',
       '  .prtg-vg-card { padding: 11px 9px 10px; }',
       '}'
     ].join('\n');
@@ -542,7 +546,7 @@
           '<h2 class="prtg-vg-title">' +
             '<span>PRTG-Style Radial Free-Space Gauges</span>' +
           '</h2>' +
-          '<div class="prtg-vg-sub">All 7 NUC, QNAP RAID5 &amp; Desktop volumes &bull; Emerald &ge;30% | Amber 12&ndash;29% | Red &lt;12% free</div>' +
+          '<div class="prtg-vg-sub">All 8 NUC, QNAP RAID5 &amp; Desktop volumes &bull; Emerald &ge;30% | Amber 12&ndash;29% | Red &lt;12% free</div>' +
         '</div>' +
         '<div class="prtg-vg-actions">' +
           '<span class="prtg-vg-pool-pill mono" id="prtg-vg-pool-free">' + esc(poolText) + '</span>' +
