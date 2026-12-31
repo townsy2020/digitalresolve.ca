@@ -8,8 +8,8 @@
   <meta http-equiv="Expires" content="0">
   <title>Services - Self-Hosted Homelab Portfolio</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.2.0 - Services - Self-Hosted Homelab Portfolio">
-  <link rel="stylesheet" href="styles.css?v=3.2.0">
+  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.3.0 - Services - Self-Hosted Homelab Portfolio">
+  <link rel="stylesheet" href="styles.css?v=3.3.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -288,7 +288,7 @@
             </button>
             <button type="button" class="btn-action-item" onclick="openChangelogModal()" title="View System Release History">
               <span class="dropdown-dot dot-2"></span>
-              <span>Release Changelog (<span id="menu-changelog-ver">v3.2.0</span>)</span>
+              <span>Release Changelog (<span id="menu-changelog-ver">v3.3.0</span>)</span>
             </button>
             <button type="button" class="btn-action-item" id="menu-sso-auth-btn" onclick="lockSSO(true, event)" title="Sign out and refresh deck behind Microsoft 365 SSO">
               <span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 6px #ef4444;"></span>
@@ -589,12 +589,12 @@
         </button>
         <button type="button" class="version-badge-btn" onclick="openChangelogModal()" title="View System Release Changelog">
           <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 6px #38bdf8;"></span>
-          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.2.0</span>
+          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.3.0</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,223 Lines of Code (HTML: 38,601 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,335 Lines of Code (HTML: 38,713 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,223</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,335</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -1190,10 +1190,24 @@
       </div>
 
             <div class="changelog-body">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <!-- Version v3.2.0 (Current) -->
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <!-- Version v3.3.0 (Current) -->
         <div class="changelog-entry">
           <div class="changelog-ver-header">
-            <span class="ver-tag current">v3.2.0 | Current</span>
+            <span class="ver-tag current">v3.3.0 | Current</span>
+            <span class="ver-date">December 30, 2026</span>
+          </div>
+          <h4 class="ver-title">PRTG Radial Gauge Wallboard, Morning Report Viewer &amp; HEVC Reclaim Telemetry</h4>
+          <ul class="ver-list">
+            <li><strong>PRTG Radial Gauge Wallboard:</strong> Added 8-volume PRTG-style radial free-space gauges across NUC, QNAP RAID5, and Desktop with clickable PRTG sensor deep-links on storage.html and sensors.html</li>
+            <li><strong>Ops Morning Report Viewer:</strong> Added live Daily Morning Report briefing card on ops.html backed by /api/morning-report with highlight pills and collapsible Markdown view</li>
+            <li><strong>HEVC Reclaim &amp; Backup Telemetry:</strong> Added cumulative HEVC reclaim sparkline, collapsible Top Reclaim Candidates, side-by-side NUC &amp; Desktop Bare-Metal tiles, and privacy-masked backup log on storage.html</li>
+            <li><strong>Live GPU Price Scraper &amp; Hub Strip:</strong> Wired live /api/gpu-deals hydration with authenticated Scrape Live Prices trigger on gpus.html and live Homelab Status Strip on index.html</li>
+          </ul>
+        </div>
+        <!-- Version v3.2.0 -->
+        <div class="changelog-entry">
+          <div class="changelog-ver-header">
+            <span class="ver-tag">v3.2.0</span>
             <span class="ver-date">December 30, 2026</span>
           </div>
           <h4 class="ver-title">Bare-Metal Backup Telemetry, Hot-Tier Auto-Drain, HEVC Candidates &amp; Hub Status Strip</h4>
@@ -2843,7 +2857,7 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.2.0"></script>
-  <script src="command-palette.js?v=3.2.0"></script>
+  <script src="app.js?v=3.3.0"></script>
+  <script src="command-palette.js?v=3.3.0"></script>
 </body>
 </html>

@@ -199,14 +199,14 @@
         if (currentVerEl) {
           const rawText = currentVerEl.textContent || '';
           const match = rawText.match(/v\d+\.\d+\.\d+/);
-          const activeVer = match ? match[0] : 'v3.2.0';
+          const activeVer = match ? match[0] : 'v3.3.0';
           const fVer = document.getElementById('footer-version-tag');
           if (fVer) fVer.textContent = activeVer;
           const mVer = document.getElementById('menu-changelog-ver');
           if (mVer) mVer.textContent = activeVer;
         }
 
-      const baseHtmlLines = 38601;
+      const baseHtmlLines = 38713;
       const baseCssLines = 7898;
       const baseJsLines = 10723;
       const baseCnameLines = 1;

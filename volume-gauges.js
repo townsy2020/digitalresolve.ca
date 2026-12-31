@@ -21,14 +21,14 @@
   var ARC_PATH_D = 'M 39.21 119.56 A 62 62 0 1 1 140.79 119.56';
 
   var VOLUME_SPECS = [
-    { id: 'nuc_disk_c', title: 'NUC C: (OS / NVMe)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'C:' },
-    { id: 'nuc_disk_d', title: 'NUC D: (Torrents NVMe)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'D:' },
-    { id: 'nuc_disk_e', title: 'NUC E: (Media & Backup)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'E:' },
-    { id: 'prtg_2126', title: 'QNAP RAID5 Pool (Shares)', host: 'QNAP NAS', hostTone: 'amber', nodeId: 'qnap', drivePrefix: 'RAID5' },
-    { id: 'desk_disk_c', title: 'Desktop C: (OS NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'C:', fallbackTotalGB: 464.8 },
-    { id: 'desk_disk_d', title: 'Desktop D: (6 TB Data)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'D:', fallbackTotalGB: 5588.9 },
-    { id: 'desk_disk_e', title: 'Desktop E: (Backups)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'E:', fallbackTotalGB: 2048.0 },
-    { id: 'desk_disk_f', title: 'Desktop F: (AI NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'F:', fallbackTotalGB: 465.7 }
+    { id: 'nuc_disk_c', prtgId: 1004, title: 'NUC C: (OS / NVMe)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'C:' },
+    { id: 'nuc_disk_d', prtgId: 1004, title: 'NUC D: (Torrents NVMe)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'D:' },
+    { id: 'nuc_disk_e', prtgId: 1004, title: 'NUC E: (Media & Backup)', host: 'NUC', hostTone: 'sky', nodeId: 'nuc', drivePrefix: 'E:' },
+    { id: 'prtg_2126', prtgId: 2126, title: 'QNAP RAID5 Pool (Shares)', host: 'QNAP NAS', hostTone: 'amber', nodeId: 'qnap', drivePrefix: 'RAID5' },
+    { id: 'desk_disk_c', prtgId: 2125, title: 'Desktop C: (OS NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'C:', fallbackTotalGB: 464.8 },
+    { id: 'desk_disk_d', prtgId: 2125, title: 'Desktop D: (6 TB Data)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'D:', fallbackTotalGB: 5588.9 },
+    { id: 'desk_disk_e', prtgId: 2125, title: 'Desktop E: (Backups)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'E:', fallbackTotalGB: 2048.0 },
+    { id: 'desk_disk_f', prtgId: 2125, title: 'Desktop F: (AI NVMe)', host: 'Desktop', hostTone: 'emerald', nodeId: 'desktop', drivePrefix: 'F:', fallbackTotalGB: 465.7 }
   ];
 
   var state = {
@@ -171,11 +171,34 @@
       '  text-align: center;',
       '  min-width: 0;',
       '  box-sizing: border-box;',
+      '  text-decoration: none;',
+      '  color: inherit;',
+      '  cursor: pointer;',
       '  transition: border-color 0.18s ease, transform 0.18s ease;',
       '}',
       '.prtg-vg-card:hover {',
       '  border-color: rgba(56, 189, 248, 0.42);',
       '  transform: translateY(-1px);',
+      '}',
+      '.prtg-vg-card:focus-visible {',
+      '  outline: 2px solid #38bdf8;',
+      '  outline-offset: 2px;',
+      '}',
+      '.prtg-vg-prtg-link {',
+      '  font-size: 0.65rem;',
+      '  font-weight: 700;',
+      '  color: #7dd3fc;',
+      '  opacity: 0.85;',
+      '  margin-top: 6px;',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  gap: 3px;',
+      '  max-width: 100%;',
+      '  transition: color 0.18s ease, opacity 0.18s ease;',
+      '}',
+      '.prtg-vg-card:hover .prtg-vg-prtg-link {',
+      '  color: #bae6fd;',
+      '  opacity: 1;',
       '}',
       '.prtg-vg-card.tone-green { border-top: 2px solid rgba(16, 185, 129, 0.65); }',
       '.prtg-vg-card.tone-amber { border-top: 2px solid rgba(245, 158, 11, 0.75); }',
@@ -457,9 +480,12 @@
       : '';
 
     var arcOpacity = (isNum(vol.freePct) && vol.freePct > 0.2) ? '1' : '0';
+    var prtgUrl = 'https://prtg-lan.digitalresolve.ca/sensor.htm?id=' + encodeURIComponent(spec.prtgId) + '&tabid=1';
+    var cardTitle = 'Open PRTG Sensor #' + spec.prtgId + ' for ' + spec.title;
+    var cardAria = spec.title + ': ' + pctLabel + ' free — Open PRTG Sensor #' + spec.prtgId;
 
     return (
-      '<article class="prtg-vg-card ' + palette.tone + '" data-volume-id="' + esc(spec.id) + '">' +
+      '<a class="prtg-vg-card ' + palette.tone + '" href="' + esc(prtgUrl) + '" target="_blank" rel="noopener noreferrer" data-volume-id="' + esc(spec.id) + '" data-prtg-id="' + esc(spec.prtgId) + '" title="' + esc(cardTitle) + '" aria-label="' + esc(cardAria) + '">' +
         '<svg class="prtg-vg-svg" viewBox="0 0 180 145" role="img" aria-label="' + esc(spec.title + ': ' + pctLabel + ' free') + '">' +
           '<path d="' + ARC_PATH_D + '" fill="none" stroke="rgba(148, 163, 184, 0.16)" stroke-width="14" stroke-linecap="round" />' +
           '<path d="' + ARC_PATH_D + '" fill="none" stroke="' + palette.stroke + '" stroke-width="14" stroke-linecap="round" ' +
@@ -475,7 +501,8 @@
         '</div>' +
         '<div class="prtg-vg-cap mono">' + esc(capText) + '</div>' +
         '<div class="prtg-vg-detail" title="' + esc(vol.detailNote) + '">' + esc(vol.detailNote) + '</div>' +
-      '</article>'
+        '<div class="prtg-vg-prtg-link mono">PRTG #' + esc(spec.prtgId) + ' &nearr;</div>' +
+      '</a>'
     );
   }
 

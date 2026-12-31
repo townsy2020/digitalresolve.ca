@@ -1,7 +1,30 @@
 {
-    "updatedAt":  "2026-12-30T21:30:57Z",
-    "currentVersion":  "v3.2.0",
+    "updatedAt":  "2026-12-31T03:38:00Z",
+    "currentVersion":  "v3.3.0",
     "releases":  [
+                     {
+                         "version":  "v3.3.0",
+                         "date":  "December 30, 2026",
+                         "title":  "PRTG Radial Gauge Wallboard, Morning Report Viewer \u0026 HEVC Reclaim Telemetry",
+                         "changes":  [
+                                         {
+                                             "label":  "PRTG Radial Gauge Wallboard",
+                                             "text":  "Added 8-volume PRTG-style radial free-space gauges across NUC, QNAP RAID5, and Desktop with clickable PRTG sensor deep-links on storage.html and sensors.html"
+                                         },
+                                         {
+                                             "label":  "Ops Morning Report Viewer",
+                                             "text":  "Added live Daily Morning Report briefing card on ops.html backed by /api/morning-report with highlight pills and collapsible Markdown view"
+                                         },
+                                         {
+                                             "label":  "HEVC Reclaim \u0026 Backup Telemetry",
+                                             "text":  "Added cumulative HEVC reclaim sparkline, collapsible Top Reclaim Candidates, side-by-side NUC \u0026 Desktop Bare-Metal tiles, and privacy-masked backup log on storage.html"
+                                         },
+                                         {
+                                             "label":  "Live GPU Price Scraper \u0026 Hub Strip",
+                                             "text":  "Wired live /api/gpu-deals hydration with authenticated Scrape Live Prices trigger on gpus.html and live Homelab Status Strip on index.html"
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.2.0",
                          "date":  "December 30, 2026",
