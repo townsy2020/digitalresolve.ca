@@ -68,7 +68,20 @@ self.addEventListener('fetch', function (event) {
   if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
     event.respondWith(
       fetch(event.request).catch(function () {
-        return caches.match(event.request);
+        return caches.match(event.request).then(function (cached) {
+          if (cached) return cached;
+          return caches.match('/index.html').then(function (indexCached) {
+            if (indexCached) return indexCached;
+            return new Response(
+              '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Digital Resolve — Offline</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0f17;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center}.card{max-width:420px;padding:28px;border:1px solid rgba(56,189,248,.25);border-radius:14px;background:#111827}h1{margin:0 0 10px;font-size:1.25rem;color:#38bdf8}p{margin:0 0 18px;color:#94a3b8;line-height:1.5;font-size:.95rem}button{background:#38bdf8;color:#0b0f17;border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer}</style></head><body><div class="card"><h1>Digital Resolve — Offline</h1><p>Unable to reach digitalresolve.ca or load a cached copy of this page. Check your connection and retry.</p><button onclick="location.reload()">Retry</button></div></body></html>',
+              {
+                status: 503,
+                statusText: 'Service Unavailable',
+                headers: { 'Content-Type': 'text/html; charset=utf-8' }
+              }
+            );
+          });
+        });
       })
     );
     return;

@@ -1,7 +1,26 @@
 {
-    "updatedAt":  "2026-12-31T22:57:32Z",
-    "currentVersion":  "v3.3.1",
+    "updatedAt":  "2026-12-31T23:23:54Z",
+    "currentVersion":  "v3.3.2",
     "releases":  [
+                     {
+                         "version":  "v3.3.2",
+                         "date":  "December 31, 2026",
+                         "title":  "SEO, PWA Offline Fallback \u0026 M365 Email Hardening",
+                         "changes":  [
+                                         {
+                                             "label":  "SEO \u0026 Indexing",
+                                             "text":  "Added robots.txt and sitemap.xml covering all 14 public pages and fixed duplicated meta description in index.html."
+                                         },
+                                         {
+                                             "label":  "PWA Offline Resilience",
+                                             "text":  "Enhanced sw.js navigation catch handler with /index.html cache fallback and branded 503 offline shell."
+                                         },
+                                         {
+                                             "label":  "M365 Email Security",
+                                             "text":  "Enabled Custom DKIM signing (2048-bit rolling rotation) and tightened DMARC to p=quarantine on digitalresolve.ca."
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.3.1",
                          "date":  "December 31, 2026",
