@@ -5,8 +5,12 @@
   var LAN_GATEWAY = 'https://wake-lan.digitalresolve.ca';
   var RC_FALLBACK_URL = 'https://antigravity.google.com';
   var STORAGE_CID_KEY = 'dr_agy_selected_cid';
+  var STORAGE_CONV_CACHE_KEY = 'dr_agy_cache_convs_v1';
+  var STORAGE_TX_CACHE_KEY = 'dr_agy_cache_tx_v1';
+  var STORAGE_MODEL_KEY = 'dr_agy_model_pref';
+  var TX_CACHE_MAX_CHATS = 6;
   var UUID_RE = /^[0-9a-fA-F-]{8,64}$/;
-  var POLL_ACTIVE_MS = 2500;
+  var POLL_ACTIVE_MS = 1500;
   var POLL_IDLE_MS = 6000;
   var CONV_REFRESH_MS = 12000;
 
@@ -14,12 +18,16 @@
     authenticated: false,
     authEmail: '',
     gatewayBase: GATEWAY,
+    lastRttMs: null,
     conversations: [],
+    convRev: '',
+    txRevByCid: {},
     remoteControl: { daemonRunning: false, instanceName: '', webUrl: RC_FALLBACK_URL },
     jobs: { byId: {}, byCid: {} },
     selectedCid: '',
     newConvMode: false,
     newConvWorkspace: 'website',
+    modelPref: 'Gemini Helium (Low)',
     searchQuery: '',
     currentJob: null,
     activeMsgId: '',
@@ -27,9 +35,13 @@
     lastFailedPrompt: null,
     desktopOnline: true,
     sending: false,
+    workingStartedMs: 0,
+    workingElapsedTimer: null,
+    unreadBelow: false,
     transcriptTimer: null,
     jobTimer: null,
     convTimer: null,
+    lastSteps: [],
     lastStepsSig: '',
     fetchInFlight: false,
     jobInFlight: false,
@@ -38,6 +50,102 @@
     modalConvLoaded: false,
     authCheckError: ''
   };
+
+  function readJsonStorage(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeJsonStorage(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {
+      // Ignore quota errors cleanly.
+    }
+  }
+
+  function loadModelPref() {
+    try {
+      var saved = localStorage.getItem(STORAGE_MODEL_KEY);
+      if (saved !== null) return saved;
+    } catch (e) {}
+    return 'Gemini Helium (Low)';
+  }
+
+  function saveModelPref(val) {
+    state.modelPref = String(val || '');
+    try { localStorage.setItem(STORAGE_MODEL_KEY, state.modelPref); } catch (e) {}
+  }
+
+  function saveConvCache() {
+    writeJsonStorage(STORAGE_CONV_CACHE_KEY, {
+      conversations: state.conversations.slice(0, 30),
+      remoteControl: state.remoteControl,
+      desktopOnline: state.desktopOnline,
+      savedAt: Date.now()
+    });
+  }
+
+  function loadConvCache() {
+    var cached = readJsonStorage(STORAGE_CONV_CACHE_KEY);
+    if (!cached || !Array.isArray(cached.conversations) || cached.conversations.length === 0) return false;
+    state.conversations = cached.conversations;
+    if (cached.remoteControl) state.remoteControl = cached.remoteControl;
+    if (typeof cached.desktopOnline === 'boolean') state.desktopOnline = cached.desktopOnline;
+    return true;
+  }
+
+  function saveTxCache(cid, steps) {
+    if (!UUID_RE.test(String(cid || '')) || !Array.isArray(steps)) return;
+    var map = readJsonStorage(STORAGE_TX_CACHE_KEY) || {};
+    var slim = steps.slice(-40).map(function (st) {
+      var txt = String(st.text || '');
+      if (txt.length > 2500) txt = txt.slice(0, 2497) + '...';
+      return {
+        step: st.step,
+        time: st.time,
+        createdAt: st.createdAt,
+        source: st.source,
+        type: st.type,
+        text: txt,
+        toolCalls: Array.isArray(st.toolCalls) ? st.toolCalls.slice(0, 6) : []
+      };
+    });
+    map[cid] = { steps: slim, ts: Date.now() };
+    var keys = Object.keys(map);
+    if (keys.length > TX_CACHE_MAX_CHATS) {
+      keys.sort(function (a, b) { return (map[a].ts || 0) - (map[b].ts || 0); });
+      while (keys.length > TX_CACHE_MAX_CHATS) {
+        delete map[keys.shift()];
+      }
+    }
+    try {
+      var serialized = JSON.stringify(map);
+      if (serialized.length < 220000) localStorage.setItem(STORAGE_TX_CACHE_KEY, serialized);
+    } catch (e) {}
+  }
+
+  function loadTxCache(cid) {
+    if (!UUID_RE.test(String(cid || ''))) return null;
+    var map = readJsonStorage(STORAGE_TX_CACHE_KEY);
+    if (!map || !map[cid] || !Array.isArray(map[cid].steps)) return null;
+    return map[cid].steps;
+  }
+
+  function updateConnHint() {
+    var hint = el('agy-chat-conn-hint');
+    if (!hint) return;
+    if (!state.authenticated) {
+      hint.textContent = '';
+      return;
+    }
+    var via = state.gatewayBase === LAN_GATEWAY ? 'LAN' : 'WAN';
+    hint.textContent = state.lastRttMs !== null ? (via + ' \u00B7 ' + state.lastRttMs + 'ms') : via;
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -249,9 +357,13 @@
         fetchOpts.credentials = 'include';
       }
       try {
+        var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         var res = await fetch(base + path, fetchOpts);
         var data = await parseJsonResponse(res);
+        var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        state.lastRttMs = Math.max(1, Math.round(t1 - t0));
         state.gatewayBase = base;
+        updateConnHint();
         return data;
       } catch (err) {
         lastErr = err;
@@ -696,6 +808,42 @@
     }
   }
 
+  function updateJumpButton() {
+    var wrap = el('agy-chat-stream-wrap');
+    var jumpBtn = el('agy-chat-jump-btn');
+    if (!wrap || !jumpBtn) return;
+    if (!state.authenticated || state.newConvMode) {
+      jumpBtn.hidden = true;
+      return;
+    }
+    var dist = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight;
+    var show = dist > 180;
+    jumpBtn.hidden = !show;
+    if (!show) {
+      state.unreadBelow = false;
+      jumpBtn.classList.remove('has-new');
+      jumpBtn.textContent = '\u2193 Latest';
+    } else if (state.unreadBelow) {
+      jumpBtn.classList.add('has-new');
+      jumpBtn.textContent = '\u2193 New reply';
+    } else {
+      jumpBtn.classList.remove('has-new');
+      jumpBtn.textContent = '\u2193 Latest';
+    }
+  }
+
+  function updateElapsedText() {
+    var elEl = el('agy-chat-working-elapsed');
+    if (!elEl) return;
+    if (!state.workingStartedMs) {
+      elEl.textContent = '';
+      return;
+    }
+    var sec = Math.max(0, Math.floor((Date.now() - state.workingStartedMs) / 1000));
+    if (sec < 60) elEl.textContent = sec + 's';
+    else elEl.textContent = Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
+  }
+
   function renderWorkingIndicator(job) {
     var box = el('agy-chat-working');
     var txt = el('agy-chat-working-text');
@@ -704,8 +852,22 @@
       if (txt) {
         txt.textContent = (job && job.status === 'queued') ? 'Queued for desktop agent...' : 'Agent is working...';
       }
+      if (!state.workingStartedMs) {
+        var parsedStart = (job && job.startedAt) ? new Date(job.startedAt).getTime() : NaN;
+        state.workingStartedMs = Number.isFinite(parsedStart) ? parsedStart : Date.now();
+      }
+      updateElapsedText();
+      if (!state.workingElapsedTimer) {
+        state.workingElapsedTimer = setInterval(updateElapsedText, 1000);
+      }
       box.hidden = false;
     } else {
+      state.workingStartedMs = 0;
+      if (state.workingElapsedTimer) {
+        clearInterval(state.workingElapsedTimer);
+        state.workingElapsedTimer = null;
+      }
+      updateElapsedText();
       box.hidden = true;
     }
   }
@@ -794,6 +956,15 @@
       ts.textContent = formatTimeShort(step.time || step.createdAt);
       meta.appendChild(who);
       if (ts.textContent) meta.appendChild(ts);
+      if (!isUser && text) {
+        var mCopy = document.createElement('button');
+        mCopy.type = 'button';
+        mCopy.className = 'agy-chat-msg-copy-btn';
+        mCopy.textContent = 'Copy';
+        mCopy.setAttribute('aria-label', 'Copy message');
+        mCopy.setAttribute('data-copy-msg', '1');
+        meta.appendChild(mCopy);
+      }
       bubble.appendChild(meta);
 
       if (text) {
@@ -870,8 +1041,12 @@
 
     state.lastStepsSig = sig;
     if (forceScroll || isNearBottom) {
+      state.unreadBelow = false;
       if (wrap) wrap.scrollTop = wrap.scrollHeight;
+    } else if (list.length > 0) {
+      state.unreadBelow = true;
     }
+    updateJumpButton();
   }
 
   function renderChatAuthState() {
@@ -903,6 +1078,10 @@
     if (state.convTimer) {
       clearInterval(state.convTimer);
       state.convTimer = null;
+    }
+    if (state.workingElapsedTimer) {
+      clearInterval(state.workingElapsedTimer);
+      state.workingElapsedTimer = null;
     }
   }
 
@@ -1004,7 +1183,13 @@
     if (state.convInFlight || !state.authenticated) return;
     state.convInFlight = true;
     try {
-      var data = await apiFetch('/api/agy/conversations', { method: 'GET' }, 10000);
+      var revQs = (silent && state.convRev) ? ('?rev=' + encodeURIComponent(state.convRev)) : '';
+      var data = await apiFetch('/api/agy/conversations' + revQs, { method: 'GET' }, 10000);
+      if (data && data.unchanged === true) {
+        if (data.rev) state.convRev = data.rev;
+        return;
+      }
+      if (data && data.rev) state.convRev = data.rev;
       if (data && Array.isArray(data.conversations)) {
         state.conversations = data.conversations;
       }
@@ -1017,6 +1202,7 @@
       if (data && typeof data.desktopOnline === 'boolean') {
         state.desktopOnline = data.desktopOnline;
       }
+      saveConvCache();
       updateWakeBannerUI();
       updateRemoteControlUI();
 
@@ -1024,6 +1210,11 @@
       if (!state.newConvMode && !state.selectedCid && state.conversations.length > 0) {
         var firstActive = state.conversations.find(function (c) { return c.isActive; });
         persistCid((firstActive || state.conversations[0]).conversationId);
+        var cachedSteps = loadTxCache(state.selectedCid);
+        if (cachedSteps && cachedSteps.length > 0) {
+          state.lastSteps = cachedSteps;
+          renderMessages(cachedSteps, true);
+        }
         fetchTranscript(true);
       }
 
@@ -1052,14 +1243,26 @@
     state.fetchInFlight = true;
     var reqCid = state.selectedCid;
     try {
-      var data = await apiFetch('/api/agy/transcript?cid=' + encodeURIComponent(reqCid) + '&tail=120', { method: 'GET' }, 10000);
+      var prevRev = (!forceScroll && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
+      var qs = '?cid=' + encodeURIComponent(reqCid) + '&tail=120' + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
+      var data = await apiFetch('/api/agy/transcript' + qs, { method: 'GET' }, 10000);
       if (reqCid !== state.selectedCid || state.newConvMode) return;
-      state.currentJob = (data && data.job) ? data.job : null;
-      state.lastSteps = (data && Array.isArray(data.steps)) ? data.steps : [];
-      if (state.currentJob && state.currentJob.id && isJobActive(state.currentJob) && !state.activeMsgId) {
-        state.activeMsgId = state.currentJob.id;
-        scheduleJobPoll();
+      if (data && data.rev) state.txRevByCid[reqCid] = data.rev;
+      if (data && data.job !== undefined) {
+        state.currentJob = data.job || null;
+        if (state.currentJob && state.currentJob.id && isJobActive(state.currentJob) && !state.activeMsgId) {
+          state.activeMsgId = state.currentJob.id;
+          scheduleJobPoll();
+        }
       }
+      if (data && data.unchanged === true) {
+        renderLockedBanner(state.currentJob);
+        renderWorkingIndicator(state.currentJob);
+        updateHeaderUI();
+        return;
+      }
+      state.lastSteps = (data && Array.isArray(data.steps)) ? data.steps : [];
+      saveTxCache(reqCid, state.lastSteps);
       renderLockedBanner(state.currentJob);
       renderWorkingIndicator(state.currentJob);
       renderMessages(state.lastSteps, Boolean(forceScroll));
@@ -1092,8 +1295,14 @@
     updateHeaderUI();
     renderLockedBanner(getJobForCid(cid));
     renderWorkingIndicator(getJobForCid(cid));
-    var box = el('agy-chat-messages');
-    if (box) box.innerHTML = '<div class="agy-chat-welcome"><p>Loading transcript...</p></div>';
+    var cachedSteps = loadTxCache(cid);
+    if (cachedSteps && cachedSteps.length > 0) {
+      state.lastSteps = cachedSteps;
+      renderMessages(cachedSteps, true);
+    } else {
+      var box = el('agy-chat-messages');
+      if (box) box.innerHTML = '<div class="agy-chat-welcome"><p>Loading transcript...</p></div>';
+    }
     fetchTranscript(true);
   }
 
@@ -1145,6 +1354,9 @@
     var payload = state.newConvMode
       ? { newConversation: true, prompt: text, workspace: state.newConvWorkspace }
       : { conversationId: state.selectedCid, prompt: text };
+    if (state.modelPref) {
+      payload.model = state.modelPref;
+    }
 
     ta.value = '';
     autoResizeTextarea(ta);
@@ -1309,6 +1521,8 @@
     if (refreshBtn) {
       refreshBtn.addEventListener('click', function () {
         if (!state.authenticated) return;
+        state.convRev = '';
+        if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
         fetchConversations(false);
         if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
       });
@@ -1319,20 +1533,64 @@
       wakeBtn.addEventListener('click', triggerWakeDesktop);
     }
 
+    var modelSel = el('agy-chat-model-select');
+    if (modelSel) {
+      modelSel.value = state.modelPref;
+      modelSel.addEventListener('change', function () {
+        saveModelPref(modelSel.value);
+      });
+    }
+
+    var titleWrap = document.querySelector('.agy-chat-title-wrap');
+    if (titleWrap) {
+      titleWrap.addEventListener('click', function () {
+        if (window.innerWidth <= 860) setDrawerOpen(true);
+      });
+    }
+
+    var streamWrap = el('agy-chat-stream-wrap');
+    if (streamWrap) {
+      streamWrap.addEventListener('scroll', updateJumpButton, { passive: true });
+    }
+
+    var jumpBtn = el('agy-chat-jump-btn');
+    if (jumpBtn && streamWrap) {
+      jumpBtn.addEventListener('click', function () {
+        streamWrap.scrollTo({ top: streamWrap.scrollHeight, behavior: 'smooth' });
+        state.unreadBelow = false;
+        updateJumpButton();
+      });
+    }
+
     var msgBox = el('agy-chat-messages');
     if (msgBox) {
       msgBox.addEventListener('click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-copy-btn') : null;
-        if (!btn) return;
-        var pre = btn.closest('.agy-chat-code-block');
-        var codeEl = pre ? pre.querySelector('code') : null;
-        if (!codeEl) return;
-        var text = codeEl.textContent || '';
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(text).then(function () {
-            btn.textContent = 'Copied';
-            setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
-          }).catch(function () {});
+        if (btn) {
+          var pre = btn.closest('.agy-chat-code-block');
+          var codeEl = pre ? pre.querySelector('code') : null;
+          if (!codeEl) return;
+          var text = codeEl.textContent || '';
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () {
+              btn.textContent = 'Copied';
+              setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+            }).catch(function () {});
+          }
+          return;
+        }
+        var mBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-msg-copy-btn') : null;
+        if (mBtn) {
+          var bubble = mBtn.closest('.agy-chat-bubble');
+          var contentEl = bubble ? bubble.querySelector('.agy-chat-msg-content') : null;
+          if (!contentEl) return;
+          var mText = contentEl.innerText || contentEl.textContent || '';
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(mText).then(function () {
+              mBtn.textContent = 'Copied';
+              setTimeout(function () { mBtn.textContent = 'Copy'; }, 1600);
+            }).catch(function () {});
+          }
         }
       });
     }
@@ -1356,17 +1614,50 @@
   }
 
   async function initChatPage() {
+    state.modelPref = loadModelPref();
     bindChatEvents();
     var initialCid = getUrlCid() || getStoredCid();
     if (initialCid) state.selectedCid = initialCid;
+
+    // Instant 0ms cache paint + 1-RTT parallel boot when a key or cached session exists
+    var hasCache = loadConvCache();
+    var hasKey = Boolean(getAdminKey());
+    if (hasKey || hasCache) {
+      state.authenticated = true;
+      renderChatAuthState();
+      if (hasCache) {
+        renderConversationList();
+        updateRemoteControlUI();
+        updateWakeBannerUI();
+        updateHeaderUI();
+      }
+      if (!state.selectedCid && state.conversations.length > 0) {
+        var firstAct = state.conversations.find(function (c) { return c.isActive; });
+        persistCid((firstAct || state.conversations[0]).conversationId);
+      }
+      if (state.selectedCid) {
+        var cachedTx = loadTxCache(state.selectedCid);
+        if (cachedTx && cachedTx.length > 0) {
+          state.lastSteps = cachedTx;
+          renderMessages(cachedTx, true);
+        }
+      }
+      // Fire conversations + transcript simultaneously (1 RTT instead of 3!)
+      var jobs = [fetchConversations(false)];
+      if (state.selectedCid) jobs.push(fetchTranscript(true));
+      await Promise.all(jobs);
+      if (state.authenticated) startConvPolling();
+      return;
+    }
 
     var ok = await verifySession();
     renderChatAuthState();
     if (!ok) return;
 
-    await fetchConversations(false);
     if (state.selectedCid) {
-      await fetchTranscript(true);
+      await Promise.all([fetchConversations(false), fetchTranscript(true)]);
+    } else {
+      await fetchConversations(false);
     }
     startConvPolling();
   }
