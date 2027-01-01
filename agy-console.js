@@ -1,0 +1,1531 @@
+(function () {
+  'use strict';
+
+  var GATEWAY = (typeof window.GATEWAY === 'string' && window.GATEWAY) ? window.GATEWAY : 'https://wake.digitalresolve.ca';
+  var LAN_GATEWAY = 'https://wake-lan.digitalresolve.ca';
+  var RC_FALLBACK_URL = 'https://antigravity.google.com';
+  var STORAGE_CID_KEY = 'dr_agy_selected_cid';
+  var UUID_RE = /^[0-9a-fA-F-]{8,64}$/;
+  var POLL_ACTIVE_MS = 2500;
+  var POLL_IDLE_MS = 6000;
+  var CONV_REFRESH_MS = 12000;
+
+  var state = {
+    authenticated: false,
+    authEmail: '',
+    gatewayBase: GATEWAY,
+    conversations: [],
+    remoteControl: { daemonRunning: false, instanceName: '', webUrl: RC_FALLBACK_URL },
+    jobs: { byId: {}, byCid: {} },
+    selectedCid: '',
+    newConvMode: false,
+    newConvWorkspace: 'website',
+    searchQuery: '',
+    currentJob: null,
+    activeMsgId: '',
+    pendingPrompt: null,
+    lastFailedPrompt: null,
+    desktopOnline: true,
+    sending: false,
+    transcriptTimer: null,
+    jobTimer: null,
+    convTimer: null,
+    lastStepsSig: '',
+    fetchInFlight: false,
+    jobInFlight: false,
+    convInFlight: false,
+    modalBound: false,
+    modalConvLoaded: false,
+    authCheckError: ''
+  };
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function sanitizeHttpsUrl(rawUrl) {
+    var s = String(rawUrl || '').trim();
+    if (/^https:\/\/[^\s<>"']+$/i.test(s)) return s;
+    return '';
+  }
+
+  function formatInlineMarkdown(escapedText) {
+    var tokens = [];
+    var text = escapedText.replace(/`([^`\n]+)`/g, function (_, code) {
+      var idx = tokens.length;
+      tokens.push('<code class="agy-chat-inline-code">' + code + '</code>');
+      return '\u0000CODE' + idx + '\u0000';
+    });
+
+    text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    text = text.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+
+    text = text.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gi, function (_, label, url) {
+      var safe = sanitizeHttpsUrl(url.replace(/&amp;/g, '&'));
+      if (!safe) return label;
+      return '<a href="' + escapeHtml(safe) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+    });
+
+    text = text.replace(/(^|[\s(])(https:\/\/[^\s<)]+)/gi, function (match, prefix, url) {
+      var clean = url.replace(/[.,;:!?]+$/, '');
+      var trail = url.slice(clean.length);
+      var safe = sanitizeHttpsUrl(clean.replace(/&amp;/g, '&'));
+      if (!safe) return match;
+      return prefix + '<a href="' + escapeHtml(safe) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(clean) + '</a>' + trail;
+    });
+
+    text = text.replace(/\u0000CODE(\d+)\u0000/g, function (_, idx) {
+      return tokens[Number(idx)] || '';
+    });
+
+    return text;
+  }
+
+  function renderTextBlock(rawBlock) {
+    var escaped = escapeHtml(rawBlock);
+    var lines = escaped.split(/\r?\n/);
+    var out = [];
+    var inList = false;
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var headingMatch = line.match(/^\s{0,3}(#{1,3})\s+(.*)$/);
+      var bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
+      if (headingMatch) {
+        if (inList) {
+          out.push('</ul>');
+          inList = false;
+        }
+        var lvl = headingMatch[1].length;
+        out.push('<div class="agy-chat-md-h agy-chat-md-h' + lvl + '">' + formatInlineMarkdown(headingMatch[2]) + '</div>');
+      } else if (bulletMatch) {
+        if (!inList) {
+          out.push('<ul class="agy-chat-md-list">');
+          inList = true;
+        }
+        out.push('<li>' + formatInlineMarkdown(bulletMatch[1]) + '</li>');
+      } else {
+        if (inList) {
+          out.push('</ul>');
+          inList = false;
+        }
+        if (line.trim() === '') {
+          if (out.length > 0 && out[out.length - 1] !== '<div class="agy-chat-md-gap"></div>') {
+            out.push('<div class="agy-chat-md-gap"></div>');
+          }
+        } else {
+          out.push('<p class="agy-chat-md-p">' + formatInlineMarkdown(line) + '</p>');
+        }
+      }
+    }
+    if (inList) out.push('</ul>');
+    return out.join('');
+  }
+
+  // Strictly XSS-safe Markdown: split fenced code blocks, escape HTML before formatting.
+  function renderSafeMarkdown(raw) {
+    var src = String(raw || '');
+    if (!src) return '';
+    var parts = src.split(/(```[\s\S]*?```)/g);
+    var html = [];
+
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (!part) continue;
+      if (part.indexOf('```') === 0 && part.lastIndexOf('```') > 2) {
+        var inner = part.slice(3, -3);
+        var nl = inner.indexOf('\n');
+        var lang = '';
+        var code = inner;
+        if (nl !== -1) {
+          var firstLine = inner.slice(0, nl).trim();
+          if (/^[a-zA-Z0-9_+-]{1,20}$/.test(firstLine)) {
+            lang = firstLine;
+            code = inner.slice(nl + 1);
+          }
+        }
+        code = code.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+        var langBadge = lang ? '<span class="agy-chat-code-lang">' + escapeHtml(lang) + '</span>' : '';
+        var copyBtn = '<button type="button" class="agy-chat-copy-btn" aria-label="Copy code">Copy</button>';
+        html.push('<pre class="agy-chat-code-block"><div class="agy-chat-code-head">' + langBadge + copyBtn + '</div><code>' + escapeHtml(code) + '</code></pre>');
+      } else {
+        html.push(renderTextBlock(part));
+      }
+    }
+    return html.join('');
+  }
+
+  function makeSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      try { return AbortSignal.timeout(ms); } catch (e) {}
+    }
+    return undefined;
+  }
+
+  function getAdminKey() {
+    try {
+      return sessionStorage.getItem('dr_admin_key') || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getAuthHeaders(extra) {
+    if (typeof window.getAdminAuthHeaders === 'function') {
+      return window.getAdminAuthHeaders(extra || {});
+    }
+    var h = Object.assign({}, extra || {});
+    var k = getAdminKey();
+    if (k) h['X-Admin-Key'] = k;
+    return h;
+  }
+
+  function isLocalAuth() {
+    if (typeof window.isSSOAuthenticated === 'function') {
+      try { return Boolean(window.isSSOAuthenticated()); } catch (e) {}
+    }
+    return Boolean(state.authenticated || getAdminKey());
+  }
+
+  function parseJsonResponse(res) {
+    var ct = '';
+    try {
+      if (res.headers && typeof res.headers.get === 'function') {
+        ct = (res.headers.get('content-type') || '').toLowerCase();
+      }
+    } catch (e) {}
+    if (!res.ok) {
+      var httpErr = new Error('HTTP ' + res.status);
+      httpErr.status = res.status;
+      throw httpErr;
+    }
+    if (ct && ct.indexOf('application/json') === -1) {
+      var authErr = new Error('CF Access HTML Redirect');
+      authErr.status = 401;
+      throw authErr;
+    }
+    return res.json();
+  }
+
+  function isAuthFailure(err) {
+    if (!err) return false;
+    var msg = String(err.message || '');
+    return err.status === 401 || err.status === 403 || err.name === 'SyntaxError' || /CF Access HTML Redirect/i.test(msg);
+  }
+
+  function isNetworkFailure(err) {
+    if (!err) return false;
+    var msg = String(err.message || '');
+    return err.name === 'TypeError' || err.name === 'AbortError' || err.name === 'TimeoutError' || /Failed to fetch|NetworkError|timed out/i.test(msg);
+  }
+
+  async function apiFetch(path, options, timeoutMs) {
+    var opts = Object.assign({
+      credentials: 'include',
+      headers: getAuthHeaders()
+    }, options || {});
+    if (options && options.headers) {
+      opts.headers = getAuthHeaders(options.headers);
+    }
+    opts.signal = makeSignal(timeoutMs || 10000);
+
+    var bases = state.gatewayBase === LAN_GATEWAY ? [LAN_GATEWAY, GATEWAY] : [GATEWAY, LAN_GATEWAY];
+    var lastErr = null;
+    for (var i = 0; i < bases.length; i++) {
+      var base = bases[i];
+      var fetchOpts = Object.assign({}, opts);
+      if (base === LAN_GATEWAY && !getAdminKey()) {
+        // Prefer WAN gateway with cookies; LAN fallback is useful when admin key or local CORS applies.
+        fetchOpts.credentials = 'include';
+      }
+      try {
+        var res = await fetch(base + path, fetchOpts);
+        var data = await parseJsonResponse(res);
+        state.gatewayBase = base;
+        return data;
+      } catch (err) {
+        lastErr = err;
+        if (isAuthFailure(err) || (err && err.status >= 400 && err.status < 500)) {
+          throw err;
+        }
+        if (!isNetworkFailure(err)) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error('Gateway unreachable');
+  }
+
+  function getRelativeTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    var ms = d.getTime();
+    if (!Number.isFinite(ms)) return '';
+    var diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 45) return 'now';
+    if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+    if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+    return Math.floor(diffSec / 86400) + 'd ago';
+  }
+
+  function formatTimeShort(value) {
+    if (!value) return '';
+    var s = String(value);
+    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 5);
+    var d = new Date(s);
+    if (!Number.isFinite(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function workspaceLabel(ws) {
+    var s = String(ws || '').trim();
+    if (!s) return '';
+    var parts = s.replace(/[\\/]+$/, '').split(/[\\/]/);
+    return parts[parts.length - 1] || s;
+  }
+
+  function getJobForCid(cid) {
+    if (!cid) return null;
+    if (state.currentJob && state.currentJob.conversationId === cid) {
+      return state.currentJob;
+    }
+    if (state.jobs && state.jobs.byCid && state.jobs.byCid[cid]) {
+      return state.jobs.byCid[cid];
+    }
+    return null;
+  }
+
+  function isJobActive(job) {
+    if (!job || !job.status) return false;
+    var s = String(job.status).toLowerCase();
+    return s === 'queued' || s === 'running';
+  }
+
+  function getUrlCid() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var c = (params.get('cid') || '').trim();
+      return UUID_RE.test(c) ? c : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getStoredCid() {
+    try {
+      var c = (localStorage.getItem(STORAGE_CID_KEY) || '').trim();
+      return UUID_RE.test(c) ? c : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function persistCid(cid) {
+    var clean = UUID_RE.test(String(cid || '')) ? String(cid) : '';
+    state.selectedCid = clean;
+    try {
+      if (clean) localStorage.setItem(STORAGE_CID_KEY, clean);
+      else localStorage.removeItem(STORAGE_CID_KEY);
+    } catch (e) {}
+    try {
+      var url = new URL(window.location.href);
+      if (clean) url.searchParams.set('cid', clean);
+      else url.searchParams.delete('cid');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    } catch (e) {}
+  }
+
+  function triggerSsoLogin() {
+    if (typeof window.unlockSSO === 'function') {
+      window.unlockSSO('m365');
+      return;
+    }
+    var returnUrl = encodeURIComponent(window.location.href);
+    window.location.href = GATEWAY + '/api/sso/login?next=' + returnUrl;
+  }
+
+  function triggerSsoLock() {
+    if (typeof window.lockSSO === 'function') {
+      window.lockSSO();
+      return;
+    }
+    try { sessionStorage.removeItem('dr_admin_key'); } catch (e) {}
+    state.authenticated = false;
+    state.authEmail = '';
+    stopPolling();
+    renderChatAuthState();
+  }
+
+  async function verifySession() {
+    if (getAdminKey()) {
+      state.authenticated = true;
+      state.authCheckError = '';
+      return true;
+    }
+    try {
+      var data = await apiFetch('/api/auth/verify', { method: 'GET' }, 6000);
+      if (data && data.status === 'authorized') {
+        state.authenticated = true;
+        state.authEmail = data.email || '';
+        state.authCheckError = '';
+        return true;
+      }
+      state.authenticated = false;
+      state.authCheckError = '';
+      return false;
+    } catch (err) {
+      state.authenticated = false;
+      if (isAuthFailure(err)) {
+        state.authCheckError = '';
+      } else {
+        state.authCheckError = 'Gateway is currently unreachable. Ensure you are online or try again.';
+      }
+      return false;
+    }
+  }
+
+  function setDrawerOpen(open) {
+    var sidebar = el('agy-chat-sidebar');
+    var backdrop = el('agy-chat-backdrop');
+    var toggle = el('agy-chat-drawer-toggle');
+    if (sidebar) sidebar.classList.toggle('is-open', Boolean(open));
+    if (backdrop) backdrop.hidden = !open;
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function showErrorBar(msg, showRetry) {
+    var bar = el('agy-chat-error-bar');
+    if (!bar) return;
+    if (!msg) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      return;
+    }
+    bar.innerHTML = '';
+    var span = document.createElement('span');
+    span.className = 'agy-chat-error-msg';
+    span.textContent = msg;
+    bar.appendChild(span);
+    if (showRetry && state.lastFailedPrompt) {
+      var retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'agy-chat-btn-ghost agy-chat-retry-btn';
+      retryBtn.textContent = 'Retry';
+      retryBtn.addEventListener('click', function () {
+        var fp = state.lastFailedPrompt;
+        if (!fp) return;
+        var ta = el('agy-chat-textarea');
+        if (ta) {
+          ta.value = fp.text;
+          autoResizeTextarea(ta);
+        }
+        showErrorBar('');
+        sendChatPrompt();
+      });
+      bar.appendChild(retryBtn);
+    }
+    bar.hidden = false;
+  }
+
+  function updateWakeBannerUI() {
+    var banner = el('agy-chat-wake-banner');
+    if (!banner) return;
+    banner.hidden = state.desktopOnline !== false;
+  }
+
+  async function triggerWakeDesktop() {
+    var btn = el('agy-chat-wake-btn');
+    var detail = el('agy-chat-wake-detail');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Waking...';
+    }
+    if (detail) detail.textContent = 'Sending Wake-on-LAN packet to desktop...';
+    try {
+      var res = await apiFetch('/api/wake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'desktop' })
+      }, 12000);
+      if (detail) detail.textContent = (res && res.message) ? res.message : 'Magic packet sent. Waiting for desktop to come online...';
+      if (btn) btn.textContent = 'Sent';
+      setTimeout(function () {
+        if (btn) { btn.disabled = false; btn.textContent = 'Wake PC'; }
+        fetchConversations(true);
+      }, 4500);
+    } catch (err) {
+      if (detail) detail.textContent = 'Wake request failed: ' + (err.message || 'Gateway error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Wake PC';
+      }
+    }
+  }
+
+  function updateRemoteControlUI() {
+    var rc = state.remoteControl || {};
+    var url = sanitizeHttpsUrl(rc.webUrl) || RC_FALLBACK_URL;
+    var running = Boolean(rc.daemonRunning);
+    var dot = el('agy-chat-rc-dot');
+    var link = el('agy-chat-rc-link');
+    var lockedBtn = el('agy-chat-locked-rc-btn');
+    var inst = el('agy-chat-rc-instance');
+    if (dot) dot.classList.toggle('is-online', running);
+    if (link) {
+      link.href = url;
+      link.title = running
+        ? ('Remote Control online' + (rc.instanceName ? ' (' + rc.instanceName + ')' : ''))
+        : 'Open Antigravity Remote Control (daemon offline)';
+    }
+    if (lockedBtn) lockedBtn.href = url;
+    if (inst) {
+      inst.textContent = running
+        ? ('Remote Control: ' + (rc.instanceName || 'Online'))
+        : 'Remote Control: standby';
+    }
+  }
+
+  function getSelectedConversation() {
+    for (var i = 0; i < state.conversations.length; i++) {
+      if (state.conversations[i].conversationId === state.selectedCid) {
+        return state.conversations[i];
+      }
+    }
+    return null;
+  }
+
+  function updateHeaderUI() {
+    var titleEl = el('agy-chat-title');
+    var shortEl = el('agy-chat-shortid');
+    var pillEl = el('agy-chat-status-pill');
+    var hostEl = el('agy-chat-host-meta');
+    var ssoBtn = el('agy-chat-sso-btn');
+
+    if (ssoBtn) {
+      ssoBtn.textContent = state.authenticated ? 'Lock SSO' : 'Unlock SSO';
+      ssoBtn.classList.toggle('is-unlocked', state.authenticated);
+    }
+
+    if (!state.authenticated) {
+      if (titleEl) titleEl.textContent = 'Antigravity Chat';
+      if (shortEl) shortEl.hidden = true;
+      if (pillEl) {
+        pillEl.textContent = 'Locked';
+        pillEl.className = 'agy-chat-status-pill';
+      }
+      if (hostEl) hostEl.textContent = 'M365 Zero Trust Gateway';
+      return;
+    }
+
+    if (state.newConvMode) {
+      if (titleEl) titleEl.textContent = 'New Conversation';
+      if (shortEl) {
+        shortEl.textContent = state.newConvWorkspace;
+        shortEl.hidden = false;
+      }
+      if (pillEl) {
+        pillEl.textContent = 'Draft';
+        pillEl.className = 'agy-chat-status-pill is-cyan';
+      }
+      if (hostEl) hostEl.textContent = 'Headless desktop start';
+      return;
+    }
+
+    var conv = getSelectedConversation();
+    var job = getJobForCid(state.selectedCid);
+    if (conv) {
+      if (titleEl) titleEl.textContent = conv.title || ('Session (' + (conv.shortId || conv.conversationId.slice(0, 8)) + ')');
+      if (shortEl) {
+        shortEl.textContent = conv.shortId || conv.conversationId.slice(0, 8);
+        shortEl.hidden = false;
+      }
+      if (hostEl) {
+        var ws = workspaceLabel(conv.workspace);
+        var host = conv.hostNode ? conv.hostNode.toUpperCase() : 'DESKTOP';
+        hostEl.textContent = ws ? (host + ' \u00B7 ' + ws) : host;
+      }
+    } else if (state.selectedCid) {
+      if (titleEl) titleEl.textContent = 'Session (' + state.selectedCid.slice(0, 8) + ')';
+      if (shortEl) {
+        shortEl.textContent = state.selectedCid.slice(0, 8);
+        shortEl.hidden = false;
+      }
+      if (hostEl) hostEl.textContent = 'DESKTOP';
+    } else {
+      if (titleEl) titleEl.textContent = 'Antigravity Chat';
+      if (shortEl) shortEl.hidden = true;
+      if (hostEl) hostEl.textContent = state.conversations.length + ' conversations';
+    }
+
+    if (pillEl) {
+      if (isJobActive(job) || (conv && conv.busy)) {
+        pillEl.textContent = 'Working';
+        pillEl.className = 'agy-chat-status-pill is-working';
+      } else if (job && job.status === 'locked') {
+        pillEl.textContent = 'Locked on Desktop';
+        pillEl.className = 'agy-chat-status-pill is-warn';
+      } else if (conv && conv.isActive) {
+        pillEl.textContent = 'Active';
+        pillEl.className = 'agy-chat-status-pill is-active';
+      } else if (conv || state.selectedCid) {
+        pillEl.textContent = 'Ready';
+        pillEl.className = 'agy-chat-status-pill is-cyan';
+      } else {
+        pillEl.textContent = 'Connected';
+        pillEl.className = 'agy-chat-status-pill is-active';
+      }
+    }
+  }
+
+  function renderConvCard(conv) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'agy-chat-conv-item';
+    if (!state.newConvMode && conv.conversationId === state.selectedCid) {
+      btn.classList.add('is-selected');
+    }
+    btn.setAttribute('data-cid', conv.conversationId);
+
+    var job = getJobForCid(conv.conversationId);
+    var running = Boolean(conv.busy || isJobActive(job));
+
+    var dot = document.createElement('span');
+    dot.className = running ? 'agy-chat-spinner agy-chat-item-spin' : ('agy-chat-dot' + (conv.isActive ? ' is-active-pulse' : ''));
+    dot.setAttribute('aria-hidden', 'true');
+
+    var body = document.createElement('div');
+    body.className = 'agy-chat-conv-body';
+
+    var top = document.createElement('div');
+    top.className = 'agy-chat-conv-top';
+    var name = document.createElement('span');
+    name.className = 'agy-chat-conv-title';
+    name.textContent = conv.title || ('Session (' + (conv.shortId || conv.conversationId.slice(0, 8)) + ')');
+    var age = document.createElement('span');
+    age.className = 'agy-chat-conv-time';
+    age.textContent = getRelativeTime(conv.lastActivityUtc);
+    top.appendChild(name);
+    top.appendChild(age);
+
+    var meta = document.createElement('div');
+    meta.className = 'agy-chat-conv-meta';
+    var shortId = conv.shortId || conv.conversationId.slice(0, 8);
+    var ws = workspaceLabel(conv.workspace);
+    meta.textContent = ws ? (shortId + ' \u00B7 ' + ws) : shortId;
+
+    body.appendChild(top);
+    body.appendChild(meta);
+
+    if (conv.lastMessagePreview) {
+      var prev = document.createElement('div');
+      prev.className = 'agy-chat-conv-preview';
+      prev.textContent = conv.lastMessagePreview;
+      body.appendChild(prev);
+    }
+
+    btn.appendChild(dot);
+    btn.appendChild(body);
+
+    btn.addEventListener('click', function () {
+      selectConversation(conv.conversationId);
+      setDrawerOpen(false);
+    });
+    return btn;
+  }
+
+  function renderConversationList() {
+    var activeBox = el('agy-chat-active-group');
+    var recentBox = el('agy-chat-recent-group');
+    if (!activeBox || !recentBox) return;
+
+    var q = state.searchQuery.trim().toLowerCase();
+    var filtered = state.conversations.filter(function (c) {
+      if (!q) return true;
+      return String(c.title || '').toLowerCase().indexOf(q) !== -1 ||
+        String(c.shortId || '').toLowerCase().indexOf(q) !== -1 ||
+        String(c.workspace || '').toLowerCase().indexOf(q) !== -1 ||
+        String(c.lastMessagePreview || '').toLowerCase().indexOf(q) !== -1;
+    });
+
+    var active = filtered.filter(function (c) { return Boolean(c.isActive); });
+    var recent = filtered.filter(function (c) { return !c.isActive; });
+
+    activeBox.innerHTML = '';
+    recentBox.innerHTML = '';
+
+    if (active.length === 0) {
+      var emptyA = document.createElement('div');
+      emptyA.className = 'agy-chat-empty-note';
+      emptyA.textContent = q ? 'No active matches.' : 'No active desktop sessions.';
+      activeBox.appendChild(emptyA);
+    } else {
+      active.forEach(function (c) { activeBox.appendChild(renderConvCard(c)); });
+    }
+
+    if (recent.length === 0) {
+      var emptyR = document.createElement('div');
+      emptyR.className = 'agy-chat-empty-note';
+      emptyR.textContent = q ? 'No recent matches.' : 'No recent conversations.';
+      recentBox.appendChild(emptyR);
+    } else {
+      recent.forEach(function (c) { recentBox.appendChild(renderConvCard(c)); });
+    }
+  }
+
+  function renderLockedBanner(job) {
+    var banner = el('agy-chat-locked-banner');
+    var detail = el('agy-chat-locked-detail');
+    if (!banner) return;
+    if (job && String(job.status || '').toLowerCase() === 'locked') {
+      if (detail) {
+        detail.textContent = job.message || 'This conversation is open in a standalone Desktop terminal. Use Remote Control to continue it live, or close that terminal tab.';
+      }
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function renderWorkingIndicator(job) {
+    var box = el('agy-chat-working');
+    var txt = el('agy-chat-working-text');
+    if (!box) return;
+    if (state.sending || isJobActive(job)) {
+      if (txt) {
+        txt.textContent = (job && job.status === 'queued') ? 'Queued for desktop agent...' : 'Agent is working...';
+      }
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+    }
+  }
+
+  function renderMessages(steps, forceScroll) {
+    var box = el('agy-chat-messages');
+    if (!box) return;
+
+    var pending = state.pendingPrompt;
+    var pendingApplies = Boolean(
+      pending && pending.text && (
+        (state.newConvMode && pending.isNew) ||
+        (!state.newConvMode && (!pending.cid || pending.cid === state.selectedCid))
+      )
+    );
+
+    if (state.newConvMode && !pendingApplies) {
+      box.innerHTML = '<div class="agy-chat-welcome"><h3>Start a new conversation</h3><p>Workspace: <strong>' + escapeHtml(state.newConvWorkspace) + '</strong>. Type your first prompt below to launch a headless Antigravity turn.</p></div>';
+      state.lastStepsSig = '__NEW__';
+      return;
+    }
+
+    if (!state.selectedCid && !pendingApplies) {
+      box.innerHTML = '<div class="agy-chat-welcome"><h3>Select or start a conversation</h3><p>Choose an active desktop session or a recent conversation from the sidebar, or tap <strong>+ New Conversation</strong>.</p></div>';
+      state.lastStepsSig = '';
+      return;
+    }
+
+    var list = Array.isArray(steps) ? steps : [];
+    var matchedPending = false;
+    if (pendingApplies) {
+      var targetText = pending.text.trim();
+      for (var k = list.length - 1; k >= Math.max(0, list.length - 6); k--) {
+        var st = list[k];
+        if (!st) continue;
+        var stSrc = String(st.source || '').toUpperCase();
+        var stType = String(st.type || '').toUpperCase();
+        if ((stSrc === 'USER' || stType === 'USER_INPUT' || stType === 'USER_EXPLICIT') && String(st.text || '').trim() === targetText) {
+          matchedPending = true;
+          break;
+        }
+      }
+      if (matchedPending) {
+        state.pendingPrompt = null;
+        pendingApplies = false;
+      }
+    }
+
+    var sig = state.selectedCid + '|' + list.length + '|' + (pendingApplies ? ('P:' + (pending.msgId || pending.text.length)) : 'NP') + '|' + (list.length ? JSON.stringify(list[list.length - 1]) : '');
+    if (!forceScroll && sig === state.lastStepsSig) return;
+
+    var wrap = el('agy-chat-stream-wrap');
+    var isNearBottom = !wrap || (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 120);
+
+    box.innerHTML = '';
+    if (list.length === 0 && !pendingApplies) {
+      box.innerHTML = '<div class="agy-chat-welcome"><h3>No messages yet</h3><p>Send a prompt below to continue this conversation.</p></div>';
+      state.lastStepsSig = sig;
+      return;
+    }
+
+    list.forEach(function (step) {
+      if (!step) return;
+      var src = String(step.source || '').toUpperCase();
+      var type = String(step.type || '').toUpperCase();
+      var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
+      var text = String(step.text || '').trim();
+      var tools = Array.isArray(step.toolCalls) ? step.toolCalls : [];
+
+      if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(text) && tools.length === 0) return;
+      if (!text && tools.length === 0) return;
+
+      var row = document.createElement('div');
+      row.className = 'agy-chat-msg ' + (isUser ? 'user' : 'agent');
+
+      var bubble = document.createElement('div');
+      bubble.className = 'agy-chat-bubble';
+
+      var meta = document.createElement('div');
+      meta.className = 'agy-chat-msg-meta';
+      var who = document.createElement('span');
+      who.className = 'agy-chat-msg-role';
+      who.textContent = isUser ? 'You' : 'Antigravity';
+      var ts = document.createElement('span');
+      ts.className = 'agy-chat-msg-time';
+      ts.textContent = formatTimeShort(step.time || step.createdAt);
+      meta.appendChild(who);
+      if (ts.textContent) meta.appendChild(ts);
+      bubble.appendChild(meta);
+
+      if (text) {
+        var content = document.createElement('div');
+        content.className = 'agy-chat-msg-content';
+        if (isUser) {
+          content.textContent = text;
+        } else {
+          content.innerHTML = renderSafeMarkdown(text);
+        }
+        bubble.appendChild(content);
+      }
+
+      if (tools.length > 0) {
+        var det = document.createElement('details');
+        det.className = 'agy-chat-tools';
+        var sum = document.createElement('summary');
+        sum.textContent = tools.length === 1
+          ? ('Tool: ' + (tools[0].name || 'call'))
+          : (tools.length + ' tool calls');
+        det.appendChild(sum);
+
+        var tList = document.createElement('div');
+        tList.className = 'agy-chat-tools-list';
+        tools.forEach(function (tc) {
+          var item = document.createElement('div');
+          item.className = 'agy-chat-tool-chip';
+          var label = document.createElement('strong');
+          label.textContent = tc.name || 'tool';
+          item.appendChild(label);
+          if (tc.summary) {
+            var sm = document.createElement('span');
+            sm.textContent = ' \u2014 ' + tc.summary;
+            item.appendChild(sm);
+          }
+          if (tc.command) {
+            var cmd = document.createElement('code');
+            cmd.textContent = tc.command;
+            item.appendChild(cmd);
+          }
+          tList.appendChild(item);
+        });
+        det.appendChild(tList);
+        bubble.appendChild(det);
+      }
+
+      row.appendChild(bubble);
+      box.appendChild(row);
+    });
+
+    if (pendingApplies && pending) {
+      var pRow = document.createElement('div');
+      pRow.className = 'agy-chat-msg user is-optimistic';
+      var pBubble = document.createElement('div');
+      pBubble.className = 'agy-chat-bubble';
+      var pMeta = document.createElement('div');
+      pMeta.className = 'agy-chat-msg-meta';
+      var pWho = document.createElement('span');
+      pWho.className = 'agy-chat-msg-role';
+      pWho.textContent = 'You';
+      var pTime = document.createElement('span');
+      pTime.className = 'agy-chat-msg-time';
+      pTime.textContent = (state.currentJob && state.currentJob.status === 'running') ? 'running' : 'queued';
+      pMeta.appendChild(pWho);
+      pMeta.appendChild(pTime);
+      var pContent = document.createElement('div');
+      pContent.className = 'agy-chat-msg-content';
+      pContent.textContent = pending.text;
+      pBubble.appendChild(pMeta);
+      pBubble.appendChild(pContent);
+      pRow.appendChild(pBubble);
+      box.appendChild(pRow);
+    }
+
+    state.lastStepsSig = sig;
+    if (forceScroll || isNearBottom) {
+      if (wrap) wrap.scrollTop = wrap.scrollHeight;
+    }
+  }
+
+  function renderChatAuthState() {
+    var gate = el('agy-chat-sso-gate');
+    var stream = el('agy-chat-stream-wrap');
+    var composer = el('agy-chat-composer');
+    var note = el('agy-chat-sso-note');
+
+    if (gate) gate.hidden = state.authenticated;
+    if (stream) stream.hidden = !state.authenticated;
+    if (composer) composer.hidden = !state.authenticated;
+    if (note) {
+      note.textContent = state.authCheckError || '';
+      note.hidden = !state.authCheckError;
+    }
+    updateHeaderUI();
+    updateRemoteControlUI();
+  }
+
+  function stopPolling() {
+    if (state.transcriptTimer) {
+      clearTimeout(state.transcriptTimer);
+      state.transcriptTimer = null;
+    }
+    if (state.jobTimer) {
+      clearTimeout(state.jobTimer);
+      state.jobTimer = null;
+    }
+    if (state.convTimer) {
+      clearInterval(state.convTimer);
+      state.convTimer = null;
+    }
+  }
+
+  function scheduleJobPoll() {
+    if (state.jobTimer) {
+      clearTimeout(state.jobTimer);
+      state.jobTimer = null;
+    }
+    if (!state.authenticated || document.hidden || !state.activeMsgId) return;
+    state.jobTimer = setTimeout(function () {
+      pollJobStatus();
+    }, POLL_ACTIVE_MS);
+  }
+
+  async function pollJobStatus() {
+    if (state.jobInFlight || !state.authenticated || !state.activeMsgId) return;
+    state.jobInFlight = true;
+    var reqMsgId = state.activeMsgId;
+    try {
+      var data = await apiFetch('/api/agy/job-status?id=' + encodeURIComponent(reqMsgId), { method: 'GET' }, 8000);
+      if (reqMsgId !== state.activeMsgId) return;
+      var job = (data && data.job) ? data.job : null;
+      if (!job) {
+        scheduleJobPoll();
+        return;
+      }
+      state.currentJob = job;
+
+      if (job.conversationId && UUID_RE.test(job.conversationId) && (!state.selectedCid || state.newConvMode || state.selectedCid !== job.conversationId)) {
+        state.newConvMode = false;
+        persistCid(job.conversationId);
+        if (state.pendingPrompt) state.pendingPrompt.cid = job.conversationId;
+        fetchConversations(true);
+        fetchTranscript(true);
+      }
+
+      var status = String(job.status || '').toLowerCase();
+      renderWorkingIndicator(job);
+      renderLockedBanner(job);
+      updateHeaderUI();
+
+      if (status === 'error') {
+        state.activeMsgId = '';
+        state.pendingPrompt = null;
+        renderWorkingIndicator(null);
+        showErrorBar(job.message || 'Antigravity job failed.', true);
+        fetchTranscript(true);
+        return;
+      }
+
+      if (status === 'done' || status === 'locked') {
+        state.activeMsgId = '';
+        state.pendingPrompt = null;
+        state.lastFailedPrompt = null;
+        renderWorkingIndicator(null);
+        if (status === 'locked') renderLockedBanner(job);
+        fetchTranscript(true);
+        fetchConversations(true);
+        return;
+      }
+
+      scheduleJobPoll();
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+        return;
+      }
+      scheduleJobPoll();
+    } finally {
+      state.jobInFlight = false;
+    }
+  }
+
+  function scheduleTranscriptPoll() {
+    if (state.transcriptTimer) {
+      clearTimeout(state.transcriptTimer);
+      state.transcriptTimer = null;
+    }
+    if (!state.authenticated || document.hidden || !state.selectedCid || state.newConvMode) return;
+    var job = getJobForCid(state.selectedCid);
+    var delay = (state.sending || isJobActive(job)) ? POLL_ACTIVE_MS : POLL_IDLE_MS;
+    state.transcriptTimer = setTimeout(function () {
+      fetchTranscript(false);
+    }, delay);
+  }
+
+  function startConvPolling() {
+    if (state.convTimer) clearInterval(state.convTimer);
+    state.convTimer = setInterval(function () {
+      if (!document.hidden && state.authenticated) {
+        fetchConversations(true);
+      }
+    }, CONV_REFRESH_MS);
+  }
+
+  async function fetchConversations(silent) {
+    if (state.convInFlight || !state.authenticated) return;
+    state.convInFlight = true;
+    try {
+      var data = await apiFetch('/api/agy/conversations', { method: 'GET' }, 10000);
+      if (data && Array.isArray(data.conversations)) {
+        state.conversations = data.conversations;
+      }
+      if (data && data.remoteControl) {
+        state.remoteControl = data.remoteControl;
+      }
+      if (data && data.jobs) {
+        state.jobs = data.jobs;
+      }
+      if (data && typeof data.desktopOnline === 'boolean') {
+        state.desktopOnline = data.desktopOnline;
+      }
+      updateWakeBannerUI();
+      updateRemoteControlUI();
+
+      // Auto-select initial conversation if none selected.
+      if (!state.newConvMode && !state.selectedCid && state.conversations.length > 0) {
+        var firstActive = state.conversations.find(function (c) { return c.isActive; });
+        persistCid((firstActive || state.conversations[0]).conversationId);
+        fetchTranscript(true);
+      }
+
+      renderConversationList();
+      updateHeaderUI();
+      showErrorBar('');
+      populateModalConvSelect();
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+      } else if (!silent) {
+        showErrorBar('Unable to load conversations: ' + (err.message || 'Gateway offline'));
+      }
+    } finally {
+      state.convInFlight = false;
+    }
+  }
+
+  async function fetchTranscript(forceScroll) {
+    if (state.fetchInFlight || !state.authenticated || !state.selectedCid || state.newConvMode) {
+      scheduleTranscriptPoll();
+      return;
+    }
+    state.fetchInFlight = true;
+    var reqCid = state.selectedCid;
+    try {
+      var data = await apiFetch('/api/agy/transcript?cid=' + encodeURIComponent(reqCid) + '&tail=120', { method: 'GET' }, 10000);
+      if (reqCid !== state.selectedCid || state.newConvMode) return;
+      state.currentJob = (data && data.job) ? data.job : null;
+      state.lastSteps = (data && Array.isArray(data.steps)) ? data.steps : [];
+      if (state.currentJob && state.currentJob.id && isJobActive(state.currentJob) && !state.activeMsgId) {
+        state.activeMsgId = state.currentJob.id;
+        scheduleJobPoll();
+      }
+      renderLockedBanner(state.currentJob);
+      renderWorkingIndicator(state.currentJob);
+      renderMessages(state.lastSteps, Boolean(forceScroll));
+      updateHeaderUI();
+      renderConversationList();
+      showErrorBar('');
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+        return;
+      }
+      if (err && err.status !== 404) {
+        showErrorBar('Transcript refresh paused: ' + (err.message || 'Gateway offline'));
+      }
+    } finally {
+      state.fetchInFlight = false;
+      scheduleTranscriptPoll();
+    }
+  }
+
+  function selectConversation(cid) {
+    if (!UUID_RE.test(String(cid || ''))) return;
+    state.newConvMode = false;
+    state.currentJob = null;
+    state.lastStepsSig = '';
+    persistCid(cid);
+    renderConversationList();
+    updateHeaderUI();
+    renderLockedBanner(getJobForCid(cid));
+    renderWorkingIndicator(getJobForCid(cid));
+    var box = el('agy-chat-messages');
+    if (box) box.innerHTML = '<div class="agy-chat-welcome"><p>Loading transcript...</p></div>';
+    fetchTranscript(true);
+  }
+
+  function enterNewConversationMode(ws) {
+    state.newConvMode = true;
+    state.newConvWorkspace = ws || 'website';
+    state.currentJob = null;
+    state.lastStepsSig = '';
+    renderConversationList();
+    updateHeaderUI();
+    renderLockedBanner(null);
+    renderWorkingIndicator(null);
+    renderMessages([], true);
+    setDrawerOpen(false);
+    var ta = el('agy-chat-textarea');
+    if (ta) setTimeout(function () { ta.focus(); }, 60);
+  }
+
+  function autoResizeTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+  }
+
+  async function sendChatPrompt() {
+    var ta = el('agy-chat-textarea');
+    var sendBtn = el('agy-chat-send-btn');
+    if (!ta || state.sending || !state.authenticated) return;
+    var text = ta.value.trim();
+    if (!text) return;
+
+    if (!state.newConvMode && !state.selectedCid) {
+      showErrorBar('Select a conversation or tap + New Conversation first.');
+      return;
+    }
+
+    state.sending = true;
+    if (sendBtn) sendBtn.disabled = true;
+    state.pendingPrompt = {
+      cid: state.newConvMode ? '' : state.selectedCid,
+      text: text,
+      msgId: '',
+      isNew: Boolean(state.newConvMode)
+    };
+    state.lastFailedPrompt = { text: text, isNew: Boolean(state.newConvMode), workspace: state.newConvWorkspace };
+    renderWorkingIndicator({ status: 'queued' });
+    showErrorBar('');
+
+    var payload = state.newConvMode
+      ? { newConversation: true, prompt: text, workspace: state.newConvWorkspace }
+      : { conversationId: state.selectedCid, prompt: text };
+
+    ta.value = '';
+    autoResizeTextarea(ta);
+
+    renderMessages(state.lastSteps || [], true);
+
+    try {
+      var res = await apiFetch('/api/agy/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }, 15000);
+
+      if (!res || res.status !== 'success') {
+        throw new Error((res && res.message) || 'Dispatch failed');
+      }
+
+      state.activeMsgId = res.messageId || '';
+      if (state.pendingPrompt) state.pendingPrompt.msgId = state.activeMsgId;
+      if (state.newConvMode && res.conversationId && UUID_RE.test(res.conversationId)) {
+        state.newConvMode = false;
+        persistCid(res.conversationId);
+        if (state.pendingPrompt) {
+          state.pendingPrompt.cid = res.conversationId;
+          state.pendingPrompt.isNew = false;
+        }
+      }
+
+      state.currentJob = {
+        id: res.messageId || '',
+        conversationId: state.selectedCid,
+        status: 'queued'
+      };
+      state.sending = false;
+      if (sendBtn) sendBtn.disabled = false;
+      renderWorkingIndicator(state.currentJob);
+      updateHeaderUI();
+      if (state.activeMsgId) scheduleJobPoll();
+      setTimeout(function () { fetchConversations(true); }, 1000);
+      setTimeout(function () { fetchTranscript(true); }, 900);
+    } catch (err) {
+      state.sending = false;
+      state.pendingPrompt = null;
+      if (sendBtn) sendBtn.disabled = false;
+      renderWorkingIndicator(null);
+      if (!ta.value) {
+        ta.value = text;
+        autoResizeTextarea(ta);
+      }
+      if (isAuthFailure(err)) {
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+      } else {
+        showErrorBar('Failed to send prompt: ' + (err.message || 'Gateway offline'), true);
+      }
+    }
+  }
+
+  function bindChatEvents() {
+    var toggle = el('agy-chat-drawer-toggle');
+    var closeBtn = el('agy-chat-drawer-close');
+    var backdrop = el('agy-chat-backdrop');
+    if (toggle) toggle.addEventListener('click', function () { setDrawerOpen(true); });
+    if (closeBtn) closeBtn.addEventListener('click', function () { setDrawerOpen(false); });
+    if (backdrop) backdrop.addEventListener('click', function () { setDrawerOpen(false); });
+
+    var ssoUnlock = el('agy-chat-sso-unlock');
+    var ssoBtn = el('agy-chat-sso-btn');
+    if (ssoUnlock) ssoUnlock.addEventListener('click', triggerSsoLogin);
+    if (ssoBtn) {
+      ssoBtn.addEventListener('click', function () {
+        if (state.authenticated) triggerSsoLock();
+        else triggerSsoLogin();
+      });
+    }
+
+    var search = el('agy-chat-search');
+    if (search) {
+      search.addEventListener('input', function () {
+        state.searchQuery = search.value || '';
+        renderConversationList();
+      });
+    }
+
+    // New conversation workspace picker
+    var newBtn = el('agy-chat-new-btn');
+    var newPanel = el('agy-chat-new-panel');
+    var wsChips = document.querySelectorAll('.agy-chat-ws-chip');
+    var customWs = el('agy-chat-custom-ws');
+    var newConfirm = el('agy-chat-new-confirm');
+    var newCancel = el('agy-chat-new-cancel');
+    var pickedWs = 'website';
+
+    if (newBtn && newPanel) {
+      newBtn.addEventListener('click', function () {
+        newPanel.hidden = !newPanel.hidden;
+      });
+    }
+    wsChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        wsChips.forEach(function (c) { c.classList.remove('is-selected'); });
+        chip.classList.add('is-selected');
+        pickedWs = chip.getAttribute('data-ws') || 'website';
+        if (customWs) {
+          customWs.hidden = pickedWs !== 'custom';
+          if (pickedWs === 'custom') customWs.focus();
+        }
+      });
+    });
+    if (newCancel && newPanel) {
+      newCancel.addEventListener('click', function () { newPanel.hidden = true; });
+    }
+    if (newConfirm && newPanel) {
+      newConfirm.addEventListener('click', function () {
+        var ws = pickedWs === 'custom'
+          ? (customWs ? customWs.value.trim() : '')
+          : pickedWs;
+        newPanel.hidden = true;
+        enterNewConversationMode(ws || 'website');
+      });
+    }
+
+    // Composer
+    var ta = el('agy-chat-textarea');
+    var sendBtn = el('agy-chat-send-btn');
+    if (ta) {
+      ta.addEventListener('input', function () { autoResizeTextarea(ta); });
+      ta.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.shiftKey && window.innerWidth > 768) {
+          ev.preventDefault();
+          sendChatPrompt();
+        }
+      });
+    }
+    if (sendBtn) sendBtn.addEventListener('click', sendChatPrompt);
+
+    // Quick-prompt chips toggle
+    var chipsToggle = el('agy-chat-chips-toggle');
+    var chipsRow = el('agy-chat-chips-row');
+    if (chipsToggle && chipsRow) {
+      chipsToggle.addEventListener('click', function () {
+        var nextHidden = !chipsRow.hidden;
+        chipsRow.hidden = nextHidden;
+        chipsToggle.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+      });
+    }
+    document.querySelectorAll('.agy-chat-quick-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        var prompt = chip.getAttribute('data-prompt') || '';
+        if (ta && prompt) {
+          ta.value = prompt;
+          autoResizeTextarea(ta);
+          ta.focus();
+        }
+        if (chipsRow) chipsRow.hidden = true;
+        if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+
+    var refreshBtn = el('agy-chat-refresh-btn');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        if (!state.authenticated) return;
+        fetchConversations(false);
+        if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
+      });
+    }
+
+    var wakeBtn = el('agy-chat-wake-btn');
+    if (wakeBtn) {
+      wakeBtn.addEventListener('click', triggerWakeDesktop);
+    }
+
+    var msgBox = el('agy-chat-messages');
+    if (msgBox) {
+      msgBox.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-copy-btn') : null;
+        if (!btn) return;
+        var pre = btn.closest('.agy-chat-code-block');
+        var codeEl = pre ? pre.querySelector('code') : null;
+        if (!codeEl) return;
+        var text = codeEl.textContent || '';
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () {
+            btn.textContent = 'Copied';
+            setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+          }).catch(function () {});
+        }
+      });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (state.transcriptTimer) {
+          clearTimeout(state.transcriptTimer);
+          state.transcriptTimer = null;
+        }
+        if (state.jobTimer) {
+          clearTimeout(state.jobTimer);
+          state.jobTimer = null;
+        }
+      } else if (state.authenticated) {
+        fetchConversations(true);
+        fetchTranscript(false);
+        if (state.activeMsgId) scheduleJobPoll();
+      }
+    });
+  }
+
+  async function initChatPage() {
+    bindChatEvents();
+    var initialCid = getUrlCid() || getStoredCid();
+    if (initialCid) state.selectedCid = initialCid;
+
+    var ok = await verifySession();
+    renderChatAuthState();
+    if (!ok) return;
+
+    await fetchConversations(false);
+    if (state.selectedCid) {
+      await fetchTranscript(true);
+    }
+    startConvPolling();
+  }
+
+  // Progressive enhancement for the existing AGY modal on index.html
+  function populateModalConvSelect() {
+    var sel = el('agy-modal-conv-select');
+    var link = el('agy-modal-mobile-chat-link');
+    if (!sel) return;
+
+    var current = (typeof window.AGY_SESSION_ID === 'string' && window.AGY_SESSION_ID) ? window.AGY_SESSION_ID : state.selectedCid;
+    sel.innerHTML = '';
+
+    var defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = 'Auto (Latest active session)';
+    sel.appendChild(defaultOpt);
+
+    state.conversations.forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c.conversationId;
+      var prefix = c.isActive ? '\u25CF ' : '';
+      var label = (c.title || ('Session ' + (c.shortId || c.conversationId.slice(0, 8))));
+      if (label.length > 48) label = label.slice(0, 47) + '\u2026';
+      opt.textContent = prefix + label + ' (' + (c.shortId || c.conversationId.slice(0, 8)) + ')';
+      if (c.conversationId === current) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    if (link) {
+      link.href = current && UUID_RE.test(current) ? ('chat.html?cid=' + encodeURIComponent(current)) : 'chat.html';
+    }
+  }
+
+  async function refreshModalConversations() {
+    if (!isLocalAuth()) return;
+    state.authenticated = true;
+    try {
+      var data = await apiFetch('/api/agy/conversations', { method: 'GET' }, 8000);
+      if (data && Array.isArray(data.conversations)) {
+        state.conversations = data.conversations;
+        if (data.remoteControl) state.remoteControl = data.remoteControl;
+        if (data.jobs) state.jobs = data.jobs;
+        state.modalConvLoaded = true;
+        populateModalConvSelect();
+      }
+    } catch (e) {
+      // Non-invasive enhancement: fail silently on modal if unavailable.
+    }
+  }
+
+  async function loadModalTranscript(cid) {
+    var screen = el('agy-console-screen');
+    var metaCid = el('agy-meta-cid');
+    var metaName = el('agy-meta-name');
+    if (!screen || !UUID_RE.test(String(cid || ''))) return;
+    try {
+      var data = await apiFetch('/api/agy/transcript?cid=' + encodeURIComponent(cid) + '&tail=120', { method: 'GET' }, 10000);
+      if (metaCid) metaCid.textContent = cid.slice(0, 8);
+      if (metaName && data && data.sessionName) metaName.textContent = data.sessionName;
+      var steps = (data && Array.isArray(data.steps)) ? data.steps : [];
+      screen.innerHTML = '';
+      if (steps.length === 0) {
+        screen.innerHTML = '<div class="agy-line system" style="color:#94a3b8;">[No messages in this conversation yet]</div>';
+        return;
+      }
+      steps.forEach(function (step) {
+        if (!step) return;
+        var src = String(step.source || '').toUpperCase();
+        var type = String(step.type || '').toUpperCase();
+        var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
+        var div = document.createElement('div');
+        div.className = 'agy-line ' + (isUser ? 'user' : 'model');
+        var tag = isUser
+          ? '<span style="color:#38bdf8; font-weight:700;">[USER]</span> '
+          : '<span style="color:#60a5fa; font-weight:700;">[AGENT]</span> ';
+        div.innerHTML = tag + escapeHtml(String(step.text || ''));
+        screen.appendChild(div);
+      });
+      screen.scrollTop = screen.scrollHeight;
+    } catch (e) {
+      // Fall back to default modal refresh if transcript call fails.
+    }
+  }
+
+  function enhanceIndexModal() {
+    var metaBar = el('agy-session-meta-bar');
+    if (!metaBar || el('agy-modal-conv-bar')) return;
+
+    var bar = document.createElement('div');
+    bar.id = 'agy-modal-conv-bar';
+    bar.className = 'agy-modal-conv-bar';
+
+    var lbl = document.createElement('label');
+    lbl.setAttribute('for', 'agy-modal-conv-select');
+    lbl.className = 'agy-modal-conv-label';
+    lbl.textContent = 'Conversation:';
+
+    var sel = document.createElement('select');
+    sel.id = 'agy-modal-conv-select';
+    sel.className = 'agy-modal-conv-select';
+    sel.setAttribute('aria-label', 'Switch active Antigravity conversation');
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Auto (Latest active session)';
+    sel.appendChild(placeholder);
+
+    var chatLink = document.createElement('a');
+    chatLink.id = 'agy-modal-mobile-chat-link';
+    chatLink.className = 'meta-link-btn agy-modal-chat-link';
+    chatLink.href = 'chat.html';
+    chatLink.textContent = 'Open Mobile Chat \u2197';
+
+    sel.addEventListener('change', function () {
+      var nextCid = sel.value || '';
+      window.AGY_SESSION_ID = nextCid;
+      chatLink.href = nextCid && UUID_RE.test(nextCid) ? ('chat.html?cid=' + encodeURIComponent(nextCid)) : 'chat.html';
+      if (nextCid && UUID_RE.test(nextCid)) {
+        loadModalTranscript(nextCid);
+      } else if (typeof window.refreshAgyConsole === 'function') {
+        window.refreshAgyConsole(false);
+      }
+    });
+
+    bar.appendChild(lbl);
+    bar.appendChild(sel);
+    bar.appendChild(chatLink);
+    metaBar.parentNode.insertBefore(bar, metaBar.nextSibling);
+
+    if (!state.modalBound) {
+      state.modalBound = true;
+      var modal = el('agy-console-modal-overlay');
+      if (modal && typeof MutationObserver === 'function') {
+        var obs = new MutationObserver(function () {
+          if (modal.classList.contains('active') && isLocalAuth()) {
+            refreshModalConversations();
+          }
+        });
+        obs.observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
+      }
+    }
+
+    if (isLocalAuth()) {
+      refreshModalConversations();
+    }
+  }
+
+  function boot() {
+    if (el('agy-chat-app')) {
+      initChatPage();
+    }
+    if (el('agy-session-meta-bar')) {
+      enhanceIndexModal();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

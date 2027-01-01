@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Antigravity Chat &mdash; Digital Resolve</title>
+  <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css?v=3.3.5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://wake.digitalresolve.ca">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+</head>
+<body class="agy-chat-body">
+  <div id="agy-chat-app" class="agy-chat-app">
+    <div id="agy-chat-backdrop" class="agy-chat-backdrop" hidden></div>
+
+    <!-- Sidebar / Mobile Slide-Over Drawer -->
+    <aside id="agy-chat-sidebar" class="agy-chat-sidebar" aria-label="Conversations">
+      <div class="agy-chat-sidebar-head">
+        <a href="index.html" class="agy-chat-brand" title="Back to Digital Resolve Dashboard">
+          <span class="logo-accent">Digital</span>Resolve
+        </a>
+        <button type="button" id="agy-chat-drawer-close" class="agy-chat-icon-btn agy-chat-mobile-only" aria-label="Close conversations drawer">&times;</button>
+      </div>
+
+      <div class="agy-chat-sidebar-controls">
+        <button type="button" id="agy-chat-new-btn" class="agy-chat-new-btn">+ New Conversation</button>
+
+        <div id="agy-chat-new-panel" class="agy-chat-new-panel" hidden>
+          <div class="agy-chat-new-title">Choose workspace</div>
+          <div class="agy-chat-ws-chips" role="group" aria-label="Workspace presets">
+            <button type="button" class="agy-chat-ws-chip is-selected" data-ws="website">website</button>
+            <button type="button" class="agy-chat-ws-chip" data-ws="home">Home</button>
+            <button type="button" class="agy-chat-ws-chip" data-ws="custom">Custom</button>
+          </div>
+          <input type="text" id="agy-chat-custom-ws" class="agy-chat-input" placeholder="Custom folder path..." autocomplete="off" spellcheck="false" hidden>
+          <div class="agy-chat-new-actions">
+            <button type="button" id="agy-chat-new-confirm" class="agy-chat-btn-primary">Start</button>
+            <button type="button" id="agy-chat-new-cancel" class="agy-chat-btn-ghost">Cancel</button>
+          </div>
+        </div>
+
+        <input type="search" id="agy-chat-search" class="agy-chat-input" placeholder="Filter conversations..." aria-label="Filter conversations" autocomplete="off">
+      </div>
+
+      <div id="agy-chat-conv-list" class="agy-chat-conv-list" role="navigation" aria-label="Conversation list">
+        <div class="agy-chat-group">
+          <div class="agy-chat-group-label">Active on Desktop</div>
+          <div id="agy-chat-active-group" class="agy-chat-group-items">
+            <div class="agy-chat-empty-note">Sign in to load conversations.</div>
+          </div>
+        </div>
+        <div class="agy-chat-group">
+          <div class="agy-chat-group-label">Recent Conversations</div>
+          <div id="agy-chat-recent-group" class="agy-chat-group-items"></div>
+        </div>
+      </div>
+
+      <div class="agy-chat-sidebar-foot">
+        <a href="index.html" class="agy-chat-back-link">&larr; Back to Dashboard</a>
+        <span id="agy-chat-rc-instance" class="agy-chat-sidebar-meta">Remote Control: checking...</span>
+      </div>
+    </aside>
+
+    <!-- Main Chat Column -->
+    <div class="agy-chat-main">
+      <header class="agy-chat-header">
+        <div class="agy-chat-header-left">
+          <button type="button" id="agy-chat-drawer-toggle" class="agy-chat-icon-btn agy-chat-mobile-only" aria-label="Open conversations drawer" aria-expanded="false">&#9776;</button>
+          <a href="index.html" class="agy-chat-icon-btn agy-chat-home-btn" title="Back to Dashboard" aria-label="Back to Dashboard">&larr;</a>
+          <div class="agy-chat-title-wrap">
+            <div class="agy-chat-title-row">
+              <h1 id="agy-chat-title" class="agy-chat-title">Antigravity Chat</h1>
+              <span id="agy-chat-shortid" class="agy-chat-shortid" hidden></span>
+            </div>
+            <div class="agy-chat-subtitle-row">
+              <span id="agy-chat-status-pill" class="agy-chat-status-pill">Locked</span>
+              <span id="agy-chat-host-meta" class="agy-chat-host-meta">M365 Zero Trust Gateway</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="agy-chat-header-right">
+          <button type="button" id="agy-chat-refresh-btn" class="agy-chat-icon-btn" title="Refresh conversations and transcript" aria-label="Refresh">&#x21bb;</button>
+          <a id="agy-chat-rc-link" href="https://antigravity.google.com" target="_blank" rel="noopener noreferrer" class="agy-chat-pill-link" title="Open Antigravity Remote Control">
+            <span id="agy-chat-rc-dot" class="agy-chat-dot"></span>
+            <span class="agy-chat-pill-text">Remote Control</span>
+            <span aria-hidden="true">&#8599;</span>
+          </a>
+          <button type="button" id="agy-chat-sso-btn" class="agy-chat-sso-btn" title="Sign in or lock session">Unlock SSO</button>
+        </div>
+      </header>
+
+      <!-- Standalone M365 SSO Gate -->
+      <section id="agy-chat-sso-gate" class="agy-chat-sso-gate" aria-label="Authentication required">
+        <div class="agy-chat-sso-card">
+          <div class="agy-chat-sso-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <div class="agy-chat-sso-badges">
+            <span class="agy-chat-badge-cyan">Zero Trust Edge Protected</span>
+            <span class="agy-chat-badge-emerald">Entra ID MFA</span>
+          </div>
+          <h2 class="agy-chat-sso-heading">Continue Antigravity From Anywhere</h2>
+          <p class="agy-chat-sso-copy">
+            Authenticate with Microsoft 365 SSO via Cloudflare Access to browse your active and recent desktop conversations, read live transcripts, and send prompts.
+          </p>
+          <p id="agy-chat-sso-note" class="agy-chat-sso-note" hidden></p>
+          <button type="button" id="agy-chat-sso-unlock" class="agy-chat-m365-btn">
+            <svg width="18" height="18" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+              <path d="M0 0h9.9v9.9H0z" fill="#f25022"/>
+              <path d="M11.1 0H21v9.9h-9.9z" fill="#7fba00"/>
+              <path d="M0 11.1h9.9V21H0z" fill="#00a4ef"/>
+              <path d="M11.1 11.1H21V21h-9.9z" fill="#ffb900"/>
+            </svg>
+            <span>Sign In with M365</span>
+          </button>
+          <a href="index.html" class="agy-chat-sso-return">&larr; Return to Operations Deck</a>
+        </div>
+      </section>
+
+      <!-- Live Transcript Stream -->
+      <main id="agy-chat-stream-wrap" class="agy-chat-stream-wrap" hidden>
+        <div id="agy-chat-error-bar" class="agy-chat-error-bar" hidden></div>
+
+        <div id="agy-chat-wake-banner" class="agy-chat-wake-banner" hidden>
+          <div class="agy-chat-wake-text">
+            <strong>Desktop appears offline or sleeping</strong>
+            <span id="agy-chat-wake-detail">Wake your desktop PC to continue live Antigravity turns.</span>
+          </div>
+          <button type="button" id="agy-chat-wake-btn" class="agy-chat-btn-primary agy-chat-btn-compact">Wake PC</button>
+        </div>
+
+        <div id="agy-chat-locked-banner" class="agy-chat-locked-banner" hidden>
+          <div class="agy-chat-locked-text">
+            <strong>Conversation open in Desktop terminal</strong>
+            <span id="agy-chat-locked-detail">This conversation is locked by an active interactive session. Use Antigravity Remote Control to continue it live.</span>
+          </div>
+          <a id="agy-chat-locked-rc-btn" href="https://antigravity.google.com" target="_blank" rel="noopener noreferrer" class="agy-chat-btn-primary agy-chat-btn-compact">Open in Antigravity Remote Control &#8599;</a>
+        </div>
+
+        <div id="agy-chat-messages" class="agy-chat-messages" aria-live="polite">
+          <div class="agy-chat-welcome">
+            <h3>Select or start a conversation</h3>
+            <p>Choose an active desktop session or a recent conversation from the sidebar, or tap <strong>+ New Conversation</strong> to start a fresh thread.</p>
+          </div>
+        </div>
+
+        <div id="agy-chat-working" class="agy-chat-working" hidden>
+          <span class="agy-chat-spinner" aria-hidden="true"></span>
+          <span id="agy-chat-working-text">Agent is working...</span>
+        </div>
+      </main>
+
+      <!-- Sticky Bottom Composer -->
+      <footer id="agy-chat-composer" class="agy-chat-composer" hidden>
+        <div id="agy-chat-chips-row" class="agy-chat-chips-row" hidden>
+          <button type="button" class="agy-chat-quick-chip" data-prompt="Summarize what we did last and what's next.">Summarize recent work</button>
+          <button type="button" class="agy-chat-quick-chip" data-prompt="Check cluster health and uptime stats.">Cluster health</button>
+          <button type="button" class="agy-chat-quick-chip" data-prompt="Review current git branch and uncommitted changes.">Git status</button>
+          <button type="button" class="agy-chat-quick-chip" data-prompt="Run a quick audit for bugs or regressions.">Code audit</button>
+          <button type="button" class="agy-chat-quick-chip" data-prompt="Report ISP jitter, packet loss, and latency.">ISP diagnostics</button>
+        </div>
+        <div class="agy-chat-composer-row">
+          <button type="button" id="agy-chat-chips-toggle" class="agy-chat-icon-btn agy-chat-chips-toggle" aria-expanded="false" aria-label="Toggle quick prompts" title="Quick prompts">&#9889;</button>
+          <textarea id="agy-chat-textarea" class="agy-chat-textarea" rows="1" placeholder="Message Antigravity..." aria-label="Message prompt"></textarea>
+          <button type="button" id="agy-chat-send-btn" class="agy-chat-send-btn" aria-label="Send message">Send</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="agy-console.js?v=3" defer></script>
+</body>
+</html>
