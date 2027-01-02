@@ -2759,6 +2759,27 @@
           fetchConversations(true);
           fetchTranscript(true, true);
         } else if (state.selectedCid && job.conversationId !== state.selectedCid) {
+          if (state.activeJobCid === state.selectedCid) {
+            // Backend forked/re-homed this job onto a new conversation — track it cleanly instead of sticking spinner!
+            var rehomedStatus = String(job.status || 'running').toLowerCase();
+            state.pendingPrompt = null;
+            state.activeMsgId = '';
+            state.activeJobCid = '';
+            renderWorkingIndicator(null);
+            if (rehomedStatus === 'queued' || rehomedStatus === 'running') {
+              state.trackedJobs[reqMsgId] = {
+                id: reqMsgId,
+                prompt: job.promptPreview || 'Parallel task',
+                status: rehomedStatus,
+                conversationId: job.conversationId
+              };
+              updateRunningPill();
+              scheduleTrackedJobsPoll();
+            }
+            renderMessages(state.lastSteps || [], false);
+            fetchConversations(true);
+            return;
+          }
           // User switched away — never yank selectedCid back to an older job!
           state.activeMsgId = '';
           state.activeJobCid = '';
