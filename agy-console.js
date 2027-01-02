@@ -39,6 +39,8 @@
     trackedTimer: null,
     readyParallelCid: '',
     runningJobs: [],
+    jobsOpen: false,
+    recentParallelJobs: [],
     pendingPrompt: null,
     lastFailedPrompt: null,
     desktopOnline: true,
@@ -78,6 +80,7 @@
     histDraftBackup: '',
     scrollPosByCid: {},
     expandedSteps: {},
+    openTools: {},
     fontSize: 'md',
     helpOpen: false,
     deferredInstallPrompt: null,
@@ -393,6 +396,35 @@
     showToast(state.hideToolOnly ? 'Clean reading mode (tools hidden)' : 'Showing all tool calls');
   }
 
+  function fallbackCopyText(val) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = val;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok ? Promise.resolve() : Promise.reject(new Error('Copy failed'));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+
+  function copyTextToClipboard(txt) {
+    var val = String(txt || '');
+    if (!val) return Promise.reject(new Error('Empty'));
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(val).catch(function () {
+        return fallbackCopyText(val);
+      });
+    }
+    return fallbackCopyText(val);
+  }
+
   function copyLastAgentReply() {
     var steps = Array.isArray(state.lastSteps) ? state.lastSteps : [];
     for (var i = steps.length - 1; i >= 0; i--) {
@@ -486,6 +518,7 @@
     { cmd: '/macro ', desc: 'Save 1-tap prompt: /macro Label | Prompt text', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/parallel ', desc: 'Run prompt immediately in a parallel conversation', local: true },
+    { cmd: '/jobs', desc: 'View or stop background parallel tasks', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
     { cmd: '/model', desc: 'Switch model: /model fast|balanced|neon|opus|sonnet|deep|auto', local: true },
@@ -628,6 +661,11 @@
       setDrawerOpen(true);
       return true;
     }
+    if (head === '/jobs' || head === '/tasks') {
+      state.jobsOpen = true;
+      renderJobsPanel();
+      return true;
+    }
     if (head === '/refresh') {
       state.convRev = '';
       if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
@@ -739,6 +777,8 @@
       var panel = el('agy-chat-usage-panel');
       state.statusOpen = false;
       renderStatusPanel('');
+      state.jobsOpen = false;
+      renderJobsPanel();
       state.usageOpen = false;
       state.helpOpen = true;
       if (panel) {
@@ -896,7 +936,7 @@
     var tokens = [];
     var text = escapedText.replace(/`([^`\n]+)`/g, function (_, code) {
       var idx = tokens.length;
-      tokens.push('<code class="agy-chat-inline-code">' + code + '</code>');
+      tokens.push('<code class="agy-chat-inline-code" title="Tap to copy">' + code + '</code>');
       return '\u0000CODE' + idx + '\u0000';
     });
 
@@ -904,9 +944,27 @@
     text = text.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
     text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
 
-    // Clean markdown file:/// links into readable filename pills instead of broken mobile links
-    text = text.replace(/\[([^\]]+)\]\(file:\/\/\/[^\s)]+\)/gi, function (_, label) {
-      return '<span class="agy-chat-file-pill">' + label + '</span>';
+    text = text.replace(/\[([^\]]+)\]\((file:\/\/\/[^\s)]+)\)/gi, function (_, label, rawFileUrl) {
+      var cleanUrl = rawFileUrl.replace(/&amp;/g, '&');
+      var lineRef = '';
+      var hashIdx = cleanUrl.indexOf('#');
+      var pathPart = hashIdx !== -1 ? cleanUrl.slice(0, hashIdx) : cleanUrl;
+      var fragPart = hashIdx !== -1 ? cleanUrl.slice(hashIdx + 1) : '';
+      var mLine = /^L(\d+)(?:-L?(\d+))?$/i.exec(fragPart);
+      if (mLine) {
+        lineRef = ':' + mLine[1] + (mLine[2] ? ('-' + mLine[2]) : '');
+      }
+      var decodedPath = pathPart.replace(/^file:\/\/\//i, '');
+      try { decodedPath = decodeURIComponent(decodedPath); } catch (e) {}
+      if (/^[A-Za-z]:\//.test(decodedPath)) {
+        decodedPath = decodedPath.replace(/\//g, '\\');
+      }
+      var copyTarget = decodedPath + lineRef;
+      var dispLabel = label;
+      if (lineRef && dispLabel.indexOf(lineRef) === -1 && dispLabel.indexOf('#L') === -1) {
+        dispLabel = dispLabel + lineRef;
+      }
+      return '<button type="button" class="agy-chat-file-pill" data-file-path="' + escapeHtml(copyTarget) + '" title="Tap to copy: ' + escapeHtml(copyTarget) + '">' + dispLabel + '</button>';
     });
 
     text = text.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gi, function (_, label, url) {
@@ -1805,7 +1863,7 @@
     var wrap = el('agy-chat-stream-wrap');
     var jumpBtn = el('agy-chat-jump-btn');
     if (!wrap || !jumpBtn) return;
-    if (!state.authenticated || state.newConvMode || state.statusOpen || state.usageOpen || state.helpOpen) {
+    if (!state.authenticated || state.newConvMode || state.statusOpen || state.usageOpen || state.helpOpen || state.jobsOpen) {
       jumpBtn.hidden = true;
       return;
     }
@@ -1934,6 +1992,16 @@
           }
           if (st === 'done' || st === 'error' || st === 'cancelled' || st === 'locked') {
             var pLabel = state.trackedJobs[jid].prompt ? state.trackedJobs[jid].prompt.slice(0, 42) : 'Parallel chat';
+            if (!isSameConv && (st === 'done' || st === 'error' || st === 'cancelled')) {
+              state.recentParallelJobs.unshift({
+                id: jid,
+                prompt: pLabel,
+                status: st,
+                conversationId: job.conversationId || '',
+                finishedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              });
+              if (state.recentParallelJobs.length > 5) state.recentParallelJobs.length = 5;
+            }
             delete state.trackedJobs[jid];
             fetchConversations(true);
             if (isSameConv) {
@@ -1952,8 +2020,150 @@
         } catch (e) {}
       }
       updateRunningPill();
+      if (state.jobsOpen) renderJobsPanel();
       scheduleTrackedJobsPoll();
     }, 1500);
+  }
+
+  function renderJobsPanel() {
+    var panel = el('agy-chat-jobs-panel');
+    if (!panel) return;
+    if (state.jobsOpen) {
+      state.usageOpen = false;
+      state.statusOpen = false;
+      state.helpOpen = false;
+      var uPanel = el('agy-chat-usage-panel');
+      var uBtn = el('agy-chat-usage-btn');
+      var sPanel = el('agy-chat-status-panel');
+      if (uPanel) uPanel.hidden = true;
+      if (uBtn) uBtn.setAttribute('aria-expanded', 'false');
+      if (sPanel) sPanel.hidden = true;
+    }
+    panel.hidden = !state.jobsOpen;
+    updateJumpButton();
+    if (!state.jobsOpen) return;
+
+    var items = [];
+    var seenIds = {};
+    var currentPrimaryId = (state.currentJob && state.currentJob.id) ? state.currentJob.id : (state.activeMsgId || '');
+
+    Object.keys(state.trackedJobs).forEach(function (jid) {
+      var tj = state.trackedJobs[jid];
+      if (!tj) return;
+      if (currentPrimaryId && jid === currentPrimaryId && !tj.isSameConvQueue) return;
+      seenIds[jid] = true;
+      items.push({
+        id: jid,
+        prompt: tj.prompt || 'Parallel task',
+        status: String(tj.status || 'queued').toLowerCase(),
+        conversationId: tj.conversationId || '',
+        sub: tj.isSameConvQueue ? 'Queued follow-up' : 'Parallel run'
+      });
+    });
+
+    if (Array.isArray(state.runningJobs)) {
+      state.runningJobs.forEach(function (rj) {
+        if (!rj || !rj.id || seenIds[rj.id]) return;
+        if (currentPrimaryId && rj.id === currentPrimaryId) return;
+        seenIds[rj.id] = true;
+        items.push({
+          id: rj.id,
+          prompt: rj.prompt || rj.title || 'Background task',
+          status: String(rj.status || 'running').toLowerCase(),
+          conversationId: rj.conversationId || '',
+          sub: rj.workspace ? getWorkspaceBaseName(rj.workspace) : 'Background run'
+        });
+      });
+    }
+
+    if (Array.isArray(state.recentParallelJobs)) {
+      state.recentParallelJobs.forEach(function (rec) {
+        if (!rec || !rec.id || seenIds[rec.id]) return;
+        seenIds[rec.id] = true;
+        items.push({
+          id: rec.id,
+          prompt: rec.prompt || 'Parallel task',
+          status: String(rec.status || 'done').toLowerCase(),
+          conversationId: rec.conversationId || '',
+          sub: rec.finishedAt ? ('Finished ' + rec.finishedAt) : 'Recent'
+        });
+      });
+    }
+
+    var head = '<div class="agy-chat-usage-head">' +
+      '<span class="agy-chat-usage-title">Background &amp; Parallel Tasks</span>' +
+      '<div class="agy-chat-usage-actions">' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-jobs-close" aria-label="Close background tasks">&times;</button>' +
+      '</div></div>';
+
+    if (items.length === 0) {
+      panel.innerHTML = head + '<div class="agy-chat-jobs-empty">No background parallel tasks running. Send any new task while a chat is busy to run it in parallel automatically.</div>';
+    } else {
+      var rowsHtml = items.map(function (item) {
+        var st = item.status || 'running';
+        var badgeCls = st === 'running' ? 'is-running' : (st === 'queued' ? 'is-queued' : (st === 'done' ? 'is-done' : 'is-err'));
+        var badgeTxt = st.toUpperCase();
+        var btns = '';
+        if (st === 'running' || st === 'queued') {
+          btns += '<button type="button" class="agy-chat-usage-mini-btn" data-cancel-jid="' + escapeHtml(item.id) + '" data-cancel-cid="' + escapeHtml(item.conversationId || '') + '">Stop</button>';
+        }
+        if (item.conversationId && UUID_RE.test(item.conversationId)) {
+          btns += '<button type="button" class="agy-chat-usage-mini-btn" data-open-cid="' + escapeHtml(item.conversationId) + '">Open</button>';
+        }
+        return '<div class="agy-chat-jobs-row">' +
+          '<span class="agy-chat-job-badge ' + badgeCls + '">' + escapeHtml(badgeTxt) + '</span>' +
+          '<div class="agy-chat-jobs-meta"><div class="agy-chat-jobs-prompt">' + escapeHtml(item.prompt) + '</div>' +
+          (item.sub ? '<div class="agy-chat-jobs-sub">' + escapeHtml(item.sub) + '</div>' : '') + '</div>' +
+          (btns ? '<div class="agy-chat-jobs-actions">' + btns + '</div>' : '') +
+          '</div>';
+      }).join('');
+      panel.innerHTML = head + '<div class="agy-chat-jobs-list">' + rowsHtml + '</div>';
+    }
+
+    var closeBtn = el('agy-chat-jobs-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        state.jobsOpen = false;
+        renderJobsPanel();
+      });
+    }
+    panel.querySelectorAll('[data-open-cid]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var cid = btn.getAttribute('data-open-cid') || '';
+        if (cid && UUID_RE.test(cid)) {
+          selectConversation(cid);
+          state.jobsOpen = false;
+          renderJobsPanel();
+        }
+      });
+    });
+    panel.querySelectorAll('[data-cancel-jid]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var jid = btn.getAttribute('data-cancel-jid') || '';
+        var cid = btn.getAttribute('data-cancel-cid') || '';
+        if (!jid && !cid) return;
+        btn.disabled = true;
+        btn.textContent = '...';
+        try {
+          await apiFetch('/api/agy/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jobId: jid, conversationId: cid })
+          }, 8000);
+          if (jid && state.trackedJobs[jid]) delete state.trackedJobs[jid];
+          if (Array.isArray(state.runningJobs)) {
+            state.runningJobs = state.runningJobs.filter(function (r) { return r && r.id !== jid; });
+          }
+          updateRunningPill();
+          renderJobsPanel();
+          showToast('Stopped background task');
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Stop';
+          showErrorBar('Stop failed: ' + (err.message || 'Gateway error'));
+        }
+      });
+    });
   }
 
   function getLatestActiveToolLabel() {
@@ -2287,12 +2497,30 @@
       }
 
       if (tools.length > 0) {
+        var toolKey = (state.selectedCid || '') + '|t|' + (step.step != null ? step.step : (stepTs || stepIdx));
         var det = document.createElement('details');
         det.className = 'agy-chat-tools';
+        det.setAttribute('data-tool-key', toolKey);
+        if (state.openTools[toolKey]) det.open = true;
         var sum = document.createElement('summary');
-        sum.textContent = tools.length === 1
-          ? ('Tool: ' + (tools[0].name || 'call'))
-          : (tools.length + ' tool calls');
+        if (tools.length === 1) {
+          var t0 = tools[0] || {};
+          var t0Name = String(t0.name || 'call');
+          var t0Sum = String(t0.summary || '').trim();
+          sum.textContent = (t0Sum && t0Sum.toLowerCase() !== t0Name.toLowerCase()) ? t0Sum : ('Tool: ' + t0Name);
+        } else {
+          var firstSum = '';
+          for (var ti = 0; ti < tools.length; ti++) {
+            var sCand = String((tools[ti] && tools[ti].summary) || '').trim();
+            if (sCand && sCand !== tools[ti].name) {
+              firstSum = sCand;
+              break;
+            }
+          }
+          sum.textContent = firstSum
+            ? (tools.length + ' tools \u00B7 ' + (firstSum.length > 38 ? firstSum.slice(0, 35) + '...' : firstSum))
+            : (tools.length + ' tool calls');
+        }
         det.appendChild(sum);
 
         var tList = document.createElement('div');
@@ -2817,9 +3045,12 @@
   function renderUsageBarRow(label, pct, resetHint) {
     var p = Number.isFinite(Number(pct)) ? Math.max(0, Math.min(100, Number(pct))) : 0;
     var tier = usageTierClass(p);
-    var hint = resetHint ? (' \u00B7 ' + escapeHtml(resetHint)) : '';
+    var hintStr = String(resetHint || '').trim();
+    var isBurnWindow = /^(?:[0-3]h(?:\s*\d+m)?|\d+\s*m(?:in)?)$/i.test(hintStr);
+    var hint = hintStr ? (' \u00B7 ' + escapeHtml(hintStr)) : '';
+    var burnBadge = isBurnWindow ? ' <span class="agy-chat-burn-badge">Burn window</span>' : '';
     return '<div class="agy-chat-usage-row">' +
-      '<div class="agy-chat-usage-label"><span>' + escapeHtml(label) + hint + '</span><strong>' + p.toFixed(0) + '%</strong></div>' +
+      '<div class="agy-chat-usage-label"><span>' + escapeHtml(label) + hint + burnBadge + '</span><strong>' + p.toFixed(0) + '%</strong></div>' +
       '<div class="agy-chat-usage-bar"><div class="agy-chat-usage-fill ' + tier + '" style="width:' + p.toFixed(1) + '%"></div></div>' +
       '</div>';
   }
@@ -2909,6 +3140,8 @@
       state.helpOpen = false;
       state.statusOpen = false;
       renderStatusPanel('');
+      state.jobsOpen = false;
+      renderJobsPanel();
       state.usageOpen = true;
       renderUsagePanel('');
     }
@@ -3063,6 +3296,8 @@
       state.helpOpen = false;
       state.usageOpen = false;
       renderUsagePanel('');
+      state.jobsOpen = false;
+      renderJobsPanel();
       state.statusOpen = true;
       renderStatusPanel('');
     }
@@ -3728,7 +3963,10 @@
 
     var runningPill = el('agy-chat-running-pill');
     if (runningPill) {
-      runningPill.addEventListener('click', function () { setDrawerOpen(true); });
+      runningPill.addEventListener('click', function () {
+        state.jobsOpen = !state.jobsOpen;
+        renderJobsPanel();
+      });
     }
 
     var parReadyOpen = el('agy-chat-parallel-ready-open');
@@ -3788,7 +4026,40 @@
 
     var msgBox = el('agy-chat-messages');
     if (msgBox) {
+      msgBox.addEventListener('toggle', function (ev) {
+        var det = ev.target;
+        if (!det || !det.classList || !det.classList.contains('agy-chat-tools')) return;
+        var tKey = det.getAttribute('data-tool-key') || '';
+        if (!tKey) return;
+        if (det.open) state.openTools[tKey] = true;
+        else delete state.openTools[tKey];
+      }, true);
       msgBox.addEventListener('click', function (ev) {
+        var filePill = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-file-pill') : null;
+        if (filePill) {
+          var fp = filePill.getAttribute('data-file-path') || filePill.textContent || '';
+          if (fp) {
+            copyTextToClipboard(fp).then(function () {
+              haptic(8);
+              showToast('Copied path: ' + (filePill.textContent || fp));
+            }).catch(function () { showToast('Copy blocked by browser'); });
+          }
+          return;
+        }
+        var inlineCode = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-inline-code') : null;
+        if (inlineCode && !ev.target.closest('a, button')) {
+          var selText = window.getSelection ? String(window.getSelection()) : '';
+          if (!selText) {
+            var codeTxt = (inlineCode.textContent || '').trim();
+            if (codeTxt.length >= 2) {
+              copyTextToClipboard(codeTxt).then(function () {
+                haptic(8);
+                showToast('Copied: ' + (codeTxt.length > 28 ? codeTxt.slice(0, 25) + '...' : codeTxt));
+              }).catch(function () { showToast('Copy blocked by browser'); });
+              return;
+            }
+          }
+        }
         var olderBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-load-older-btn') : null;
         if (olderBtn) {
           if (state.selectedCid) {
@@ -3903,6 +4174,9 @@
           closeInstallModal();
         } else if (slashMenu && !slashMenu.hidden) {
           hideSlashMenu();
+        } else if (state.jobsOpen) {
+          state.jobsOpen = false;
+          renderJobsPanel();
         } else if (state.statusOpen) {
           state.statusOpen = false;
           renderStatusPanel('');
@@ -4010,6 +4284,16 @@
       });
     }
 
+    function handlePhoneWakeSync() {
+      if (!state.authenticated || document.hidden) return;
+      showErrorBar('');
+      probeFastestGateway();
+      fetchConversations(true);
+      if (state.selectedCid && !state.newConvMode) fetchTranscript(false);
+      if (state.activeMsgId) scheduleJobPoll(250);
+      scheduleTrackedJobsPoll();
+    }
+
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         if (state.transcriptTimer) {
@@ -4020,12 +4304,18 @@
           clearTimeout(state.jobTimer);
           state.jobTimer = null;
         }
+        if (state.trackedTimer) {
+          clearTimeout(state.trackedTimer);
+          state.trackedTimer = null;
+        }
       } else if (state.authenticated) {
-        probeFastestGateway();
-        fetchConversations(true);
-        fetchTranscript(false);
-        if (state.activeMsgId) scheduleJobPoll();
+        handlePhoneWakeSync();
       }
+    });
+
+    window.addEventListener('online', handlePhoneWakeSync);
+    window.addEventListener('pageshow', function (ev) {
+      if (ev && ev.persisted) handlePhoneWakeSync();
     });
   }
 

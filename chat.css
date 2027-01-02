@@ -414,11 +414,24 @@ html, body {
   display: inline-block;
   font-family: var(--font-mono);
   font-size: 0.78em;
+  line-height: 1.35;
   color: #a7f3d0;
   background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 5px;
-  padding: 0 6px;
+  padding: 1px 6px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  vertical-align: baseline;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.agy-chat-file-pill:hover,
+.agy-chat-file-pill:active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.14);
 }
 
 .agy-chat-tools-toggle.is-hidden-mode {
@@ -1060,6 +1073,13 @@ html, body {
   padding: 1px 5px;
   color: #7dd3fc;
   overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.agy-chat-inline-code:active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
 }
 
 .agy-chat-code-block {
@@ -2424,4 +2444,110 @@ div.agy-chat-conv-item {
   .agy-chat-send-btn {
     padding: 0 13px;
   }
+}
+
+/* v25: background jobs tray & burn-window badge */
+.agy-chat-jobs-panel {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.agy-chat-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agy-chat-jobs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.agy-chat-jobs-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.agy-chat-jobs-prompt {
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agy-chat-jobs-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.agy-chat-jobs-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.agy-chat-jobs-empty {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.agy-chat-job-badge {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.8);
+}
+
+.agy-chat-job-badge.is-running {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.agy-chat-job-badge.is-queued {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.agy-chat-job-badge.is-done {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.agy-chat-job-badge.is-err {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.42);
+}
+
+.agy-chat-burn-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  vertical-align: middle;
 }
