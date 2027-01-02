@@ -69,6 +69,8 @@
     histIndex: -1,
     histDraftBackup: '',
     scrollPosByCid: {},
+    fontSize: 'md',
+    helpOpen: false,
     slashMatches: [],
     slashIndex: 0,
     hideToolOnly: false,
@@ -87,6 +89,27 @@
   var STORAGE_DRAFTS_KEY = 'dr_agy_drafts_v1';
   var STORAGE_SOUND_KEY = 'dr_agy_sound_pref';
   var STORAGE_HIST_KEY = 'dr_agy_prompt_hist_v1';
+  var STORAGE_FONT_KEY = 'dr_agy_font_size';
+
+  function loadFontPref() {
+    try {
+      var v = localStorage.getItem(STORAGE_FONT_KEY);
+      if (v === 'sm' || v === 'md' || v === 'lg') return v;
+    } catch (e) {}
+    return 'md';
+  }
+
+  function setFontPref(size, silent) {
+    var clean = (size === 'sm' || size === 'md' || size === 'lg') ? size : 'md';
+    state.fontSize = clean;
+    try { localStorage.setItem(STORAGE_FONT_KEY, clean); } catch (e) {}
+    var app = el('agy-chat-app');
+    if (app) app.setAttribute('data-font-size', clean);
+    if (!silent) {
+      var lbl = clean === 'sm' ? 'Small' : (clean === 'lg' ? 'Large' : 'Medium');
+      showToast('Text size: ' + lbl);
+    }
+  }
 
   function playChime() {
     try {
@@ -306,6 +329,7 @@
     { cmd: '/copy', desc: 'Copy latest Antigravity reply', local: true },
     { cmd: '/export', desc: 'Download this conversation as Markdown (.md)', local: true },
     { cmd: '/sound', desc: 'Toggle soft audio chime when agent finishes', local: true },
+    { cmd: '/font', desc: 'Text size: /font sm|md|lg (or cycles)', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
@@ -496,9 +520,20 @@
       }
       return true;
     }
+    if (head === '/font') {
+      var fMap = { sm: 'sm', small: 'sm', md: 'md', medium: 'md', lg: 'lg', large: 'lg' };
+      var nextSize = Object.prototype.hasOwnProperty.call(fMap, arg)
+        ? fMap[arg]
+        : (state.fontSize === 'md' ? 'lg' : (state.fontSize === 'lg' ? 'sm' : 'md'));
+      setFontPref(nextSize, false);
+      return true;
+    }
     if (head === '/help') {
       var panel = el('agy-chat-usage-panel');
+      state.statusOpen = false;
+      renderStatusPanel('');
       state.usageOpen = false;
+      state.helpOpen = true;
       if (panel) {
         panel.innerHTML = '<div class="agy-chat-usage-head"><span class="agy-chat-usage-title">Slash Commands</span>' +
           '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-help-close">&times;</button></div>' +
@@ -508,8 +543,13 @@
           }).join('') + '</div>';
         panel.hidden = false;
         var hc = el('agy-chat-help-close');
-        if (hc) hc.addEventListener('click', function () { panel.hidden = true; });
+        if (hc) hc.addEventListener('click', function () {
+          state.helpOpen = false;
+          panel.hidden = true;
+          updateJumpButton();
+        });
       }
+      updateJumpButton();
       return true;
     }
     return false;
@@ -619,7 +659,9 @@
       return;
     }
     var via = state.gatewayBase === LAN_GATEWAY ? 'LAN' : 'WAN';
-    hint.textContent = state.lastRttMs !== null ? (via + ' \u00B7 ' + state.lastRttMs + 'ms') : via;
+    var base = state.lastRttMs !== null ? (via + ' \u00B7 ' + state.lastRttMs + 'ms') : via;
+    var ta = el('agy-chat-textarea');
+    hint.textContent = (ta && ta.value.length > 200) ? (ta.value.length + ' chars \u00B7 ' + base) : base;
   }
 
   function el(id) {
@@ -652,6 +694,7 @@
 
     text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     text = text.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+    text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
 
     // Clean markdown file:/// links into readable filename pills instead of broken mobile links
     text = text.replace(/\[([^\]]+)\]\(file:\/\/\/[^\s)]+\)/gi, function (_, label) {
@@ -679,34 +722,114 @@
     return text;
   }
 
+  function splitPipeRow(line) {
+    var s = String(line || '').trim();
+    if (s.charAt(0) === '|') s = s.slice(1);
+    if (s.charAt(s.length - 1) === '|') s = s.slice(0, -1);
+    return s.split('|').map(function (c) { return c.trim(); });
+  }
+
+  function isTableSepRow(line) {
+    return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(String(line || ''));
+  }
+
   function renderTextBlock(rawBlock) {
     var escaped = escapeHtml(rawBlock);
     var lines = escaped.split(/\r?\n/);
     var out = [];
-    var inList = false;
+    var listMode = '';
+    var inQuote = false;
+
+    function closeBlocks() {
+      if (listMode === 'ul') out.push('</ul>');
+      else if (listMode === 'ol') out.push('</ol>');
+      listMode = '';
+      if (inQuote) {
+        out.push('</blockquote>');
+        inQuote = false;
+      }
+    }
 
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
+
+      if (line.indexOf('|') !== -1 && i + 1 < lines.length && isTableSepRow(lines[i + 1])) {
+        closeBlocks();
+        var headCells = splitPipeRow(line);
+        var sepCells = splitPipeRow(lines[i + 1]);
+        var aligns = sepCells.map(function (cell) {
+          var leftC = cell.charAt(0) === ':';
+          var rightC = cell.charAt(cell.length - 1) === ':';
+          if (leftC && rightC) return 'center';
+          if (rightC) return 'right';
+          return 'left';
+        });
+        var theadHtml = '<tr>' + headCells.map(function (cell, idx) {
+          var al = aligns[idx] || 'left';
+          return '<th style="text-align:' + al + '">' + formatInlineMarkdown(cell) + '</th>';
+        }).join('') + '</tr>';
+        var bodyRows = [];
+        i += 2;
+        while (i < lines.length && lines[i].trim() !== '' && lines[i].indexOf('|') !== -1) {
+          var rCells = splitPipeRow(lines[i]);
+          var trHtml = '<tr>' + headCells.map(function (_, idx) {
+            var al = aligns[idx] || 'left';
+            var val = idx < rCells.length ? rCells[idx] : '';
+            return '<td style="text-align:' + al + '">' + formatInlineMarkdown(val) + '</td>';
+          }).join('') + '</tr>';
+          bodyRows.push(trHtml);
+          i++;
+        }
+        i--;
+        out.push('<div class="agy-chat-table-wrap"><table class="agy-chat-md-table"><thead>' + theadHtml + '</thead><tbody>' + bodyRows.join('') + '</tbody></table></div>');
+        continue;
+      }
+
+      if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+        closeBlocks();
+        out.push('<hr class="agy-chat-md-hr">');
+        continue;
+      }
+
+      var quoteMatch = line.match(/^\s*&gt;\s?(.*)$/);
+      if (quoteMatch) {
+        if (listMode === 'ul') { out.push('</ul>'); listMode = ''; }
+        else if (listMode === 'ol') { out.push('</ol>'); listMode = ''; }
+        if (!inQuote) {
+          out.push('<blockquote class="agy-chat-md-quote">');
+          inQuote = true;
+        }
+        if (quoteMatch[1].trim() !== '') {
+          out.push('<p class="agy-chat-md-p">' + formatInlineMarkdown(quoteMatch[1]) + '</p>');
+        }
+        continue;
+      }
+
       var headingMatch = line.match(/^\s{0,3}(#{1,3})\s+(.*)$/);
       var bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
+      var orderedMatch = line.match(/^\s*\d+\.\s+(.*)$/);
       if (headingMatch) {
-        if (inList) {
-          out.push('</ul>');
-          inList = false;
-        }
+        closeBlocks();
         var lvl = headingMatch[1].length;
         out.push('<div class="agy-chat-md-h agy-chat-md-h' + lvl + '">' + formatInlineMarkdown(headingMatch[2]) + '</div>');
       } else if (bulletMatch) {
-        if (!inList) {
+        if (inQuote) { out.push('</blockquote>'); inQuote = false; }
+        if (listMode === 'ol') { out.push('</ol>'); listMode = ''; }
+        if (listMode !== 'ul') {
           out.push('<ul class="agy-chat-md-list">');
-          inList = true;
+          listMode = 'ul';
         }
         out.push('<li>' + formatInlineMarkdown(bulletMatch[1]) + '</li>');
-      } else {
-        if (inList) {
-          out.push('</ul>');
-          inList = false;
+      } else if (orderedMatch) {
+        if (inQuote) { out.push('</blockquote>'); inQuote = false; }
+        if (listMode === 'ul') { out.push('</ul>'); listMode = ''; }
+        if (listMode !== 'ol') {
+          out.push('<ol class="agy-chat-md-ol">');
+          listMode = 'ol';
         }
+        out.push('<li>' + formatInlineMarkdown(orderedMatch[1]) + '</li>');
+      } else {
+        closeBlocks();
         if (line.trim() === '') {
           if (out.length > 0 && out[out.length - 1] !== '<div class="agy-chat-md-gap"></div>') {
             out.push('<div class="agy-chat-md-gap"></div>');
@@ -716,7 +839,7 @@
         }
       }
     }
-    if (inList) out.push('</ul>');
+    closeBlocks();
     return out.join('');
   }
 
@@ -1446,7 +1569,7 @@
     var wrap = el('agy-chat-stream-wrap');
     var jumpBtn = el('agy-chat-jump-btn');
     if (!wrap || !jumpBtn) return;
-    if (!state.authenticated || state.newConvMode || state.statusOpen || state.usageOpen) {
+    if (!state.authenticated || state.newConvMode || state.statusOpen || state.usageOpen || state.helpOpen) {
       jumpBtn.hidden = true;
       return;
     }
@@ -1625,8 +1748,20 @@
     var activeFindQ = state.inChatQuery ? state.inChatQuery.trim().toLowerCase() : '';
     var visibleCount = 0;
     var lastDayKey = '';
+    var lastVisibleIdx = -1;
+    for (var vi = 0; vi < list.length; vi++) {
+      var vst = list[vi];
+      if (!vst) continue;
+      var vt = String(vst.text || '').trim();
+      var vtools = Array.isArray(vst.toolCalls) ? vst.toolCalls : [];
+      if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(vt) && vtools.length === 0) continue;
+      if (state.hideToolOnly && !vt && vtools.length > 0) continue;
+      if (activeFindQ && vt.toLowerCase().indexOf(activeFindQ) === -1) continue;
+      if (!vt && vtools.length === 0) continue;
+      lastVisibleIdx = vi;
+    }
 
-    list.forEach(function (step) {
+    list.forEach(function (step, stepIdx) {
       if (!step) return;
       var src = String(step.source || '').toUpperCase();
       var type = String(step.type || '').toUpperCase();
@@ -1701,15 +1836,46 @@
       if (text) {
         var content = document.createElement('div');
         content.className = 'agy-chat-msg-content';
+        var shouldClamp = !isUser && !activeFindQ && stepIdx < lastVisibleIdx && text.length > 1400;
         if (isUser) {
-          content.textContent = text;
+          if (/^>\s+/.test(text)) {
+            var uLines = text.split(/\r?\n/);
+            var qLines = [];
+            var li = 0;
+            while (li < uLines.length && /^>\s?/.test(uLines[li])) {
+              qLines.push(uLines[li].replace(/^>\s?/, ''));
+              li++;
+            }
+            var bq = document.createElement('blockquote');
+            bq.className = 'agy-chat-md-quote';
+            bq.textContent = qLines.join('\n').trim();
+            content.appendChild(bq);
+            var restUser = uLines.slice(li).join('\n').trim();
+            if (restUser) {
+              var rp = document.createElement('p');
+              rp.className = 'agy-chat-md-p';
+              rp.textContent = restUser;
+              content.appendChild(rp);
+            }
+          } else {
+            content.textContent = text;
+          }
         } else {
           content.innerHTML = renderSafeMarkdown(text);
+          if (shouldClamp) content.classList.add('is-clamped');
         }
         if (activeFindQ) {
           highlightTextNodes(content, activeFindQ);
         }
         bubble.appendChild(content);
+        if (shouldClamp) {
+          var expBtn = document.createElement('button');
+          expBtn.type = 'button';
+          expBtn.className = 'agy-chat-expand-btn';
+          expBtn.setAttribute('aria-expanded', 'false');
+          expBtn.textContent = 'Show full reply';
+          bubble.appendChild(expBtn);
+        }
       }
 
       if (tools.length > 0) {
@@ -2291,6 +2457,7 @@
     if (state.usageInFlight) return;
     state.usageInFlight = true;
     if (openPanel) {
+      state.helpOpen = false;
       state.statusOpen = false;
       renderStatusPanel('');
       state.usageOpen = true;
@@ -2444,6 +2611,7 @@
     if (state.statusInFlight) return;
     state.statusInFlight = true;
     if (openPanel) {
+      state.helpOpen = false;
       state.usageOpen = false;
       renderUsagePanel('');
       state.statusOpen = true;
@@ -2533,6 +2701,7 @@
     saveDraft(state.selectedCid, '');
     if (state.selectedCid) delete state.scrollPosByCid[state.selectedCid];
     autoResizeTextarea(ta);
+    updateConnHint();
 
     renderMessages(state.lastSteps || [], true);
 
@@ -2697,6 +2866,7 @@
         autoResizeTextarea(ta);
         renderSlashMenu(ta.value);
         saveDraft(state.selectedCid, ta.value);
+        updateConnHint();
       });
       ta.addEventListener('keydown', function (ev) {
         if (slashMenu && !slashMenu.hidden && state.slashMatches.length > 0) {
@@ -2960,6 +3130,16 @@
     var msgBox = el('agy-chat-messages');
     if (msgBox) {
       msgBox.addEventListener('click', function (ev) {
+        var expBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-expand-btn') : null;
+        if (expBtn) {
+          var eBubble = expBtn.closest('.agy-chat-bubble');
+          var eContent = eBubble ? eBubble.querySelector('.agy-chat-msg-content') : null;
+          if (!eContent) return;
+          var nowClamped = eContent.classList.toggle('is-clamped');
+          expBtn.textContent = nowClamped ? 'Show full reply' : 'Collapse reply';
+          expBtn.setAttribute('aria-expanded', nowClamped ? 'false' : 'true');
+          return;
+        }
         var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-copy-btn') : null;
         if (btn) {
           var pre = btn.closest('.agy-chat-code-block');
@@ -3042,6 +3222,11 @@
         } else if (state.usageOpen) {
           state.usageOpen = false;
           renderUsagePanel('');
+        } else if (state.helpOpen) {
+          state.helpOpen = false;
+          var hp = el('agy-chat-usage-panel');
+          if (hp) hp.hidden = true;
+          updateJumpButton();
         } else {
           var fb = el('agy-chat-findbar');
           if (fb && !fb.hidden) {
@@ -3067,7 +3252,7 @@
         return;
       }
       var target = ev.target;
-      if (target && target.closest && target.closest('.agy-chat-quickbar, .agy-chat-code-block, .agy-chat-chips-row, textarea, input, select')) {
+      if (target && target.closest && target.closest('.agy-chat-quickbar, .agy-chat-code-block, .agy-chat-table-wrap, .agy-chat-chips-row, textarea, input, select')) {
         touchEligible = false;
         return;
       }
@@ -3116,6 +3301,7 @@
     state.hideToolOnly = loadHideToolsPref();
     state.soundEnabled = loadSoundPref();
     state.promptHistory = loadPromptHistory();
+    setFontPref(loadFontPref(), true);
     var tBtn = el('agy-chat-tools-toggle');
     if (tBtn) {
       tBtn.classList.toggle('is-hidden-mode', state.hideToolOnly);
