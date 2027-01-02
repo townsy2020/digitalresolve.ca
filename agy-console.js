@@ -69,6 +69,7 @@
     histIndex: -1,
     histDraftBackup: '',
     scrollPosByCid: {},
+    expandedSteps: {},
     fontSize: 'md',
     helpOpen: false,
     deferredInstallPrompt: null,
@@ -623,6 +624,7 @@
     state.txRevByCid = {};
     state.lastConvListSig = '';
     state.lastQuickbarSig = '';
+    state.expandedSteps = {};
   }
 
   function readJsonStorage(key) {
@@ -1792,6 +1794,7 @@
     if (!forceScroll && sig === state.lastStepsSig) return;
 
     var wrap = el('agy-chat-stream-wrap');
+    var prevScrollTop = wrap ? wrap.scrollTop : 0;
     var isNearBottom = !wrap || (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 120);
 
     box.innerHTML = '';
@@ -1895,7 +1898,9 @@
       if (text) {
         var content = document.createElement('div');
         content.className = 'agy-chat-msg-content';
-        var shouldClamp = !isUser && !activeFindQ && stepIdx < lastVisibleIdx && text.length > 1400;
+        var isLongOlder = !isUser && !activeFindQ && stepIdx < lastVisibleIdx && text.length > 1400;
+        var stepKey = isLongOlder ? ((state.selectedCid || '') + '|' + (step.step != null ? step.step : (stepTs || stepIdx)) + '|' + text.slice(0, 48)) : '';
+        var isExpanded = Boolean(stepKey && state.expandedSteps[stepKey]);
         if (isUser) {
           if (/^>\s+/.test(text)) {
             var uLines = text.split(/\r?\n/);
@@ -1921,18 +1926,19 @@
           }
         } else {
           content.innerHTML = renderSafeMarkdown(text);
-          if (shouldClamp) content.classList.add('is-clamped');
+          if (isLongOlder && !isExpanded) content.classList.add('is-clamped');
         }
         if (activeFindQ) {
           highlightTextNodes(content, activeFindQ);
         }
         bubble.appendChild(content);
-        if (shouldClamp) {
+        if (isLongOlder) {
           var expBtn = document.createElement('button');
           expBtn.type = 'button';
           expBtn.className = 'agy-chat-expand-btn';
-          expBtn.setAttribute('aria-expanded', 'false');
-          expBtn.textContent = 'Show full reply';
+          expBtn.setAttribute('data-step-key', stepKey);
+          expBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+          expBtn.textContent = isExpanded ? 'Collapse reply' : 'Show full reply';
           bubble.appendChild(expBtn);
         }
       }
@@ -2040,6 +2046,7 @@
       state.unreadBelow = false;
       if (wrap) wrap.scrollTop = wrap.scrollHeight;
     } else if (list.length > 0) {
+      if (wrap) wrap.scrollTop = prevScrollTop;
       state.unreadBelow = true;
     }
     updateJumpButton();
@@ -3194,7 +3201,12 @@
           var eBubble = expBtn.closest('.agy-chat-bubble');
           var eContent = eBubble ? eBubble.querySelector('.agy-chat-msg-content') : null;
           if (!eContent) return;
+          var sKey = expBtn.getAttribute('data-step-key') || '';
           var nowClamped = eContent.classList.toggle('is-clamped');
+          if (sKey) {
+            if (nowClamped) delete state.expandedSteps[sKey];
+            else state.expandedSteps[sKey] = true;
+          }
           expBtn.textContent = nowClamped ? 'Show full reply' : 'Collapse reply';
           expBtn.setAttribute('aria-expanded', nowClamped ? 'false' : 'true');
           return;
