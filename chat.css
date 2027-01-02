@@ -361,6 +361,51 @@ html, body {
   animation: agyChatPulse 1.4s ease-in-out infinite;
 }
 
+.agy-chat-conv-item.has-unread {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.agy-chat-conv-item.has-unread .agy-chat-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  animation: agyChatPulse 1.4s ease-in-out infinite;
+}
+
+#agy-chat-drawer-toggle {
+  position: relative;
+}
+
+.agy-chat-unread-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #38bdf8;
+  color: #0b0f17;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #0f172a, 0 0 8px rgba(56, 189, 248, 0.7);
+  pointer-events: none;
+}
+
+.agy-chat-find-count {
+  flex: 0 0 auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
 .agy-chat-file-pill {
   display: inline-block;
   font-family: var(--font-mono);

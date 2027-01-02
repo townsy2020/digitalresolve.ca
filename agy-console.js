@@ -163,6 +163,59 @@
     showToast('No reply to copy yet');
   }
 
+  function haptic(ms) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms || 10);
+    } catch (e) {}
+  }
+
+  function exportCurrentChatMarkdown() {
+    var steps = Array.isArray(state.lastSteps) ? state.lastSteps : [];
+    if (steps.length === 0) {
+      showToast('No messages to export');
+      return;
+    }
+    var conv = state.conversations.find(function (c) { return c.conversationId === state.selectedCid; });
+    var title = (conv && conv.title) ? conv.title : ('Antigravity Chat ' + (state.selectedCid || '').slice(0, 8));
+    var lines = ['# ' + title, '', '- Conversation ID: `' + (state.selectedCid || 'new') + '`', '- Exported: ' + new Date().toISOString(), ''];
+    steps.forEach(function (step) {
+      if (!step) return;
+      var src = String(step.source || '').toUpperCase();
+      var type = String(step.type || '').toUpperCase();
+      var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
+      var text = String(step.text || '').trim();
+      var tools = Array.isArray(step.toolCalls) ? step.toolCalls : [];
+      if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(text) && tools.length === 0) return;
+      if (!text && tools.length === 0) return;
+      var when = formatTimeShort(step.time || step.createdAt);
+      lines.push('## ' + (isUser ? 'You' : 'Antigravity') + (when ? (' (' + when + ')') : ''));
+      lines.push('');
+      if (text) {
+        lines.push(text);
+        lines.push('');
+      }
+      if (!isUser && tools.length > 0 && !state.hideToolOnly) {
+        lines.push('_Tools: ' + tools.map(function (t) { return t && (t.name || t.tool || String(t)); }).filter(Boolean).join(', ') + '_');
+        lines.push('');
+      }
+    });
+    try {
+      var blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'agy-chat-' + ((state.selectedCid || 'export').slice(0, 8)) + '.md';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('Exported Markdown');
+      haptic(12);
+    } catch (e) {
+      showToast('Export unavailable');
+    }
+  }
+
   var SLASH_COMMANDS = [
     { cmd: '/usage', desc: 'Show live Gemini / Claude quota & tokens (instant)', local: true },
     { cmd: '/quota', desc: 'Alias for /usage', local: true },
@@ -170,6 +223,7 @@
     { cmd: '/find', desc: 'Search inside this conversation', local: true },
     { cmd: '/pin', desc: 'Pin or unpin current conversation', local: true },
     { cmd: '/copy', desc: 'Copy latest Antigravity reply', local: true },
+    { cmd: '/export', desc: 'Download this conversation as Markdown (.md)', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
@@ -275,6 +329,10 @@
     }
     if (head === '/copy') {
       copyLastAgentReply();
+      return true;
+    }
+    if (head === '/export') {
+      exportCurrentChatMarkdown();
       return true;
     }
     if (head === '/new') {
@@ -1099,10 +1157,35 @@
     return btn;
   }
 
+  function updateDrawerUnreadBadge() {
+    var btn = el('agy-chat-drawer-toggle');
+    if (!btn) return;
+    var count = 0;
+    Object.keys(state.unreadCids).forEach(function (cid) {
+      if (state.unreadCids[cid] && cid !== state.selectedCid) count++;
+    });
+    var existing = btn.querySelector('.agy-chat-unread-badge');
+    if (count > 0) {
+      if (!existing) {
+        existing = document.createElement('span');
+        existing.className = 'agy-chat-unread-badge';
+        existing.setAttribute('aria-hidden', 'true');
+        btn.appendChild(existing);
+      }
+      existing.textContent = count > 9 ? '9+' : String(count);
+      btn.setAttribute('aria-label', 'Open conversations drawer (' + count + ' unread)');
+    } else {
+      if (existing) existing.remove();
+      btn.setAttribute('aria-label', 'Open conversations drawer');
+    }
+  }
+
   function updateSelectedIndicators() {
     document.querySelectorAll('.agy-chat-conv-item').forEach(function (item) {
       var itemCid = item.getAttribute('data-cid') || '';
-      item.classList.toggle('is-selected', !state.newConvMode && itemCid === state.selectedCid);
+      var sel = !state.newConvMode && itemCid === state.selectedCid;
+      item.classList.toggle('is-selected', sel);
+      item.classList.toggle('has-unread', Boolean(itemCid && state.unreadCids[itemCid] && !sel));
     });
     document.querySelectorAll('.agy-chat-qpill').forEach(function (pill) {
       var pCid = pill.getAttribute('data-cid') || '';
@@ -1111,6 +1194,7 @@
       pill.classList.toggle('has-unread', Boolean(pCid && state.unreadCids[pCid] && !sel));
       pill.setAttribute('aria-selected', sel ? 'true' : 'false');
     });
+    updateDrawerUnreadBadge();
   }
 
   function renderQuickSwitchBar() {
@@ -1352,9 +1436,33 @@
     box.innerHTML = '';
     if (list.length === 0 && !pendingApplies) {
       box.innerHTML = '<div class="agy-chat-welcome"><h3>No messages yet</h3><p>Send a prompt below to continue this conversation.</p></div>';
-      state.lastStepsSig = sig;
+      if (findCountEl) {
+      if (activeFindQ) {
+        findCountEl.textContent = visibleCount === 1 ? '1 match' : (visibleCount + ' matches');
+        findCountEl.hidden = false;
+      } else {
+        findCountEl.hidden = true;
+      }
+    }
+    if (activeFindQ && visibleCount === 0 && !pendingApplies) {
+      var noMatch = document.createElement('div');
+      noMatch.className = 'agy-chat-welcome';
+      var nh = document.createElement('h3');
+      nh.textContent = 'No matches';
+      var np = document.createElement('p');
+      np.textContent = 'No messages match "' + state.inChatQuery.trim() + '".';
+      noMatch.appendChild(nh);
+      noMatch.appendChild(np);
+      box.appendChild(noMatch);
+    }
+
+    state.lastStepsSig = sig;
       return;
     }
+
+    var findCountEl = el('agy-chat-find-count');
+    var activeFindQ = state.inChatQuery ? state.inChatQuery.trim().toLowerCase() : '';
+    var visibleCount = 0;
 
     list.forEach(function (step) {
       if (!step) return;
@@ -1366,11 +1474,9 @@
 
       if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(text) && tools.length === 0) return;
       if (state.hideToolOnly && !text && tools.length > 0) return;
-      if (state.inChatQuery) {
-        var fq = state.inChatQuery.trim().toLowerCase();
-        if (fq && text.toLowerCase().indexOf(fq) === -1) return;
-      }
+      if (activeFindQ && text.toLowerCase().indexOf(activeFindQ) === -1) return;
       if (!text && tools.length === 0) return;
+      visibleCount++;
 
       var row = document.createElement('div');
       row.className = 'agy-chat-msg ' + (isUser ? 'user' : 'agent');
@@ -1469,6 +1575,26 @@
       pBubble.appendChild(pContent);
       pRow.appendChild(pBubble);
       box.appendChild(pRow);
+    }
+
+    if (findCountEl) {
+      if (activeFindQ) {
+        findCountEl.textContent = visibleCount === 1 ? '1 match' : (visibleCount + ' matches');
+        findCountEl.hidden = false;
+      } else {
+        findCountEl.hidden = true;
+      }
+    }
+    if (activeFindQ && visibleCount === 0 && !pendingApplies) {
+      var noMatch = document.createElement('div');
+      noMatch.className = 'agy-chat-welcome';
+      var nh = document.createElement('h3');
+      nh.textContent = 'No matches';
+      var np = document.createElement('p');
+      np.textContent = 'No messages match "' + state.inChatQuery.trim() + '".';
+      noMatch.appendChild(nh);
+      noMatch.appendChild(np);
+      box.appendChild(noMatch);
     }
 
     state.lastStepsSig = sig;
@@ -2400,6 +2526,7 @@
             navigator.clipboard.writeText(text).then(function () {
               btn.textContent = 'Copied';
               showToast('Code copied');
+              haptic(10);
               setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
             }).catch(function () {});
           }
@@ -2415,6 +2542,7 @@
             navigator.clipboard.writeText(mText).then(function () {
               mBtn.textContent = 'Copied';
               showToast('Message copied');
+              haptic(10);
               setTimeout(function () { mBtn.textContent = 'Copy'; }, 1600);
             }).catch(function () {});
           }
@@ -2451,6 +2579,40 @@
         }
       }
     });
+
+    var touchStartX = 0;
+    var touchStartY = 0;
+    var touchEligible = false;
+    document.addEventListener('touchstart', function (ev) {
+      if (!ev.touches || ev.touches.length !== 1 || window.innerWidth > 860) {
+        touchEligible = false;
+        return;
+      }
+      var target = ev.target;
+      if (target && target.closest && target.closest('.agy-chat-quickbar, .agy-chat-code-block, .agy-chat-chips-row, textarea, input, select')) {
+        touchEligible = false;
+        return;
+      }
+      touchStartX = ev.touches[0].clientX;
+      touchStartY = ev.touches[0].clientY;
+      touchEligible = true;
+    }, { passive: true });
+    document.addEventListener('touchend', function (ev) {
+      if (!touchEligible || !ev.changedTouches || ev.changedTouches.length !== 1) return;
+      touchEligible = false;
+      var dx = ev.changedTouches[0].clientX - touchStartX;
+      var dy = ev.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dy) > 48) return;
+      var sidebar = el('agy-chat-sidebar');
+      var isOpen = Boolean(sidebar && sidebar.classList.contains('is-open'));
+      if (!isOpen && touchStartX < 36 && dx > 64) {
+        haptic(8);
+        setDrawerOpen(true);
+      } else if (isOpen && dx < -56) {
+        haptic(8);
+        setDrawerOpen(false);
+      }
+    }, { passive: true });
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
