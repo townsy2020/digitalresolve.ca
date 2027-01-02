@@ -34,6 +34,7 @@
   var state = {
     data: null,
     sourceUrl: '',
+    lastGoodUrl: '',
     online: false,
     ssoRequired: false,
     loading: false,
@@ -57,21 +58,30 @@
 
   function getSensorEndpoints() {
     var proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
-    if (proto === 'https:') {
-      return [
-        'https://sensors-lan.digitalresolve.ca/api/sensors',
-        'https://sensors.digitalresolve.ca/api/sensors'
-      ];
+    var list = (proto === 'https:')
+      ? [
+          'https://wake-lan.digitalresolve.ca/api/sensors',
+          'https://sensors-lan.digitalresolve.ca/api/sensors',
+          'https://wake.digitalresolve.ca/api/sensors'
+        ]
+      : [
+          'http://192.168.2.35:8097/api/sensors',
+          'https://wake-lan.digitalresolve.ca/api/sensors',
+          'https://sensors-lan.digitalresolve.ca/api/sensors',
+          'https://wake.digitalresolve.ca/api/sensors'
+        ];
+    if (state.lastGoodUrl) {
+      var idx = list.indexOf(state.lastGoodUrl);
+      if (idx > 0) {
+        list.splice(idx, 1);
+        list.unshift(state.lastGoodUrl);
+      }
     }
-    return [
-      'http://192.168.2.35:8097/api/sensors',
-      'https://sensors-lan.digitalresolve.ca/api/sensors',
-      'https://sensors.digitalresolve.ca/api/sensors'
-    ];
+    return list;
   }
 
   function getCredentialsMode(url) {
-    return /^https:\/\/sensors\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
+    return /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
   }
 
   function injectStyles() {
@@ -553,7 +563,7 @@
     if (!state.online && state.ssoRequired) {
       bannerHtml = '<div class="prtg-vg-banner warn">' +
         '<span>Cloudflare Access SSO session required for live WAN sensor telemetry' + (data ? ' (showing cached snapshot).' : '.') + '</span>' +
-        '<a href="https://sensors.digitalresolve.ca/api/sensors" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:0.72rem;padding:4px 10px;">Authenticate Sensors &nearr;</a>' +
+        '<button type="button" id="prtg-vg-sso-btn" class="btn btn-secondary" style="font-size:0.72rem;padding:4px 10px;">Sign In (M365 SSO)</button>' +
       '</div>';
     } else if (!state.online && !data && !state.loading) {
       bannerHtml = '<div class="prtg-vg-banner offline">' +
@@ -593,17 +603,30 @@
         refresh();
       });
     }
+    var ssoBtn = document.getElementById('prtg-vg-sso-btn');
+    if (ssoBtn) {
+      ssoBtn.addEventListener('click', function () {
+        if (typeof window.unlockSSO === 'function') {
+          window.unlockSSO();
+        } else {
+          window.location.href = 'https://wake.digitalresolve.ca/api/sso/login?return=' + encodeURIComponent(window.location.href);
+        }
+      });
+    }
   }
 
   async function fetchSensorsWithFallback() {
     var urls = getSensorEndpoints();
+    var isHttps = (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:');
     var sawSso = false;
     var lastErr = 'Unavailable';
 
     for (var i = 0; i < urls.length; i++) {
       var url = urls[i];
+      var isWanWake = /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url);
+      var timeoutMs = isWanWake ? 6500 : 2500;
       var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, FETCH_TIMEOUT_MS) : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
       try {
         var opts = {
           method: 'GET',
@@ -635,6 +658,24 @@
         lastErr = 'Empty sensor payload';
       } catch (err) {
         if (tid) clearTimeout(tid);
+        if (isWanWake && isHttps && err && err.name === 'TypeError') {
+          var ssoMissing = false;
+          if (typeof window.isSSOAuthenticated === 'function' && !window.isSSOAuthenticated()) {
+            ssoMissing = true;
+          } else if (typeof window.syncCloudflareAccessSession === 'function') {
+            try {
+              var okSso = await window.syncCloudflareAccessSession(false);
+              if (!okSso) ssoMissing = true;
+            } catch (_eSso) {
+              ssoMissing = true;
+            }
+          }
+          if (ssoMissing) {
+            sawSso = true;
+            lastErr = 'SSO Auth Required';
+            continue;
+          }
+        }
         lastErr = (err && err.message) ? err.message : 'Network error';
       }
     }
@@ -651,6 +692,7 @@
     if (result.ok) {
       state.data = result.data;
       state.sourceUrl = result.url;
+      state.lastGoodUrl = result.url;
       state.online = true;
       state.ssoRequired = false;
       state.error = '';

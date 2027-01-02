@@ -230,6 +230,7 @@
           <a href="ops.html" class="btn-nav">OPS &amp; AI</a>
           <a href="gpus.html" class="btn-nav">GPUS</a>
           <a href="sensors.html" class="btn-nav btn-nav-sensors active" aria-current="page" title="Open Homelab Sensor Dashboard (Native + PRTG Bridge :8097)"><span class="pulse-dot" style="background-color: #10b981; box-shadow: 0 0 8px #10b981;"></span><span>SENSORS</span></a>
+          <a href="chat.html" class="btn-nav btn-nav-chat" title="Open Mobile-First Antigravity Chat (All Desktop &amp; Recent Conversations)"><span class="pulse-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span><span>CHAT</span></a>
         </div>
 
         <div class="nav-divider" aria-hidden="true"></div>
@@ -426,6 +427,11 @@
             <span>Ops &amp; Tools</span> <span class="dropdown-arrow">&#9662;</span>
           </button>
           <div class="dropdown-menu">
+            <a href="chat.html" class="btn-action-item" title="Continue All Antigravity Conversations From Phone or Browser">
+              <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
+              <span>Antigravity Mobile Chat</span>
+              <span class="item-tag online">All Chats</span>
+            </a>
             <button type="button" class="btn-action-item agy-session-link-btn" onclick="openEmbeddedConsole()" title="Open Live Interactive Terminal for Active AGY Session">
               <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
               <span>Open AGY Terminal (Auto-Detect)</span>
@@ -581,6 +587,9 @@
 
       <!-- PRTG Automation Scripts & QNAP Posture Strip -->
       <section id="sns-posture-strip" aria-label="Homelab Automation Scripts and QNAP Posture" style="display: none; margin: 14px 0 18px;"></section>
+
+      <!-- RF & SDR Telemetry Readiness Strip -->
+      <section id="sns-radio-strip" aria-label="RF and SDR Telemetry Readiness" style="display: none; margin: 14px 0 18px;"></section>
 
       <!-- Homelab Storage Capacity Visual Panel -->
       <section class="sns-storage-panel" id="sns-storage-panel" aria-label="Homelab Storage Capacity" style="display: none;"></section>
@@ -2861,15 +2870,16 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.0.3"></script>
+  <script src="app.js?v=3.3.3"></script>
   <div id="sns-wallboard-bar" aria-live="polite">
     <span class="sns-wb-dot"></span>
     <span class="sns-wb-label">NOC Wallboard</span>
     <span id="sns-wallboard-clock" class="sns-wb-clock mono">--:--:--</span>
     <button type="button" id="sns-btn-exit-wallboard" class="btn btn-secondary" style="font-size: 0.72rem; padding: 3px 10px; border-color: rgba(248, 113, 113, 0.45); color: #fca5a5;">Exit Wallboard (Esc)</button>
   </div>
-  <script src="sensors-dashboard.js?v=3.3.2"></script>
-  <script src="volume-gauges.js?v=3.3.1"></script>
-  <script src="command-palette.js?v=3.0.1"></script>
+  <script src="sensors-dashboard.js?v=3.3.5"></script>
+  <script src="sensors-radio-hooks.js?v=3.3.5"></script>
+  <script src="volume-gauges.js?v=3.3.5"></script>
+  <script src="command-palette.js?v=3.3.3"></script>
 </body>
 </html>

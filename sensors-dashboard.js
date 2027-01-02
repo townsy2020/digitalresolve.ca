@@ -12,7 +12,9 @@
 
   var state = {
     apiBase: null,
+    apiCredentials: 'omit',
     online: false,
+    ssoRequired: false,
     autoRefresh: true,
     data: null,
     groupFilter: 'all',
@@ -32,10 +34,14 @@
   }
 
   function getCandidates() {
-    var list = ['https://sensors-lan.digitalresolve.ca'];
+    var list = [
+      { base: 'https://wake-lan.digitalresolve.ca', healthPath: '/api/sensors/health', credentials: 'omit', timeout: 2500 },
+      { base: 'https://sensors-lan.digitalresolve.ca', healthPath: '/health', credentials: 'omit', timeout: 2500 }
+    ];
     if (window.location && window.location.protocol === 'http:') {
-      list.push('http://192.168.2.35:8097');
+      list.push({ base: 'http://192.168.2.35:8097', healthPath: '/health', credentials: 'omit', timeout: 2500 });
     }
+    list.push({ base: 'https://wake.digitalresolve.ca', healthPath: '/api/sensors/health', credentials: 'include', timeout: 6500 });
     return list;
   }
 
@@ -66,20 +72,49 @@
 
   async function discoverApi() {
     var list = getCandidates();
+    var isHttps = Boolean(window.location && window.location.protocol === 'https:');
+    var sawSso = false;
     for (var i = 0; i < list.length; i++) {
+      var cand = list[i];
+      var isWanWake = /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(cand.base);
       try {
-        var r = await fetchWithTimeout(list[i] + '/health', { cache: 'no-store' }, 3500);
+        var r = await fetchWithTimeout(cand.base + cand.healthPath, { cache: 'no-store', credentials: cand.credentials }, cand.timeout);
+        if (r.status === 401 || r.status === 403) {
+          if (isWanWake) sawSso = true;
+          continue;
+        }
         if (r.ok) {
+          var ct = (r.headers && r.headers.get ? (r.headers.get('content-type') || '') : '').toLowerCase();
+          if (ct.indexOf('application/json') === -1) {
+            if (isWanWake) sawSso = true;
+            continue;
+          }
           var j = await r.json().catch(function () { return null; });
           if (j && j.status === 'ok') {
-            state.apiBase = list[i];
+            state.apiBase = cand.base;
+            state.apiCredentials = cand.credentials;
             state.online = true;
+            state.ssoRequired = false;
             return true;
           }
         }
-      } catch (_e) {}
+      } catch (err) {
+        if (isWanWake && isHttps && err && err.name === 'TypeError') {
+          if (typeof window.isSSOAuthenticated === 'function' && !window.isSSOAuthenticated()) {
+            sawSso = true;
+          } else if (typeof window.syncCloudflareAccessSession === 'function') {
+            try {
+              var okSso = await window.syncCloudflareAccessSession(false);
+              if (!okSso) sawSso = true;
+            } catch (_eSso) {
+              sawSso = true;
+            }
+          }
+        }
+      }
     }
     state.online = false;
+    state.ssoRequired = sawSso;
     return false;
   }
 
@@ -246,6 +281,9 @@
       if (state.online) {
         pill.textContent = 'Live • ' + state.apiBase.replace(/^https?:\/\//, '');
         pill.className = 'item-tag online';
+      } else if (state.ssoRequired) {
+        pill.textContent = 'Sign In (SSO) for Live Sensors';
+        pill.className = 'item-tag';
       } else {
         pill.textContent = 'Offline Cache • Connect LAN/Tailscale';
         pill.className = 'item-tag';
@@ -651,8 +689,13 @@
     }
     if (state.online && state.apiBase) {
       try {
-        var r = await fetchWithTimeout(state.apiBase + '/api/sensors', { cache: 'no-store' }, 5500);
+        var r = await fetchWithTimeout(state.apiBase + '/api/sensors', { cache: 'no-store', credentials: state.apiCredentials || 'omit' }, 5500);
         if (!r.ok) throw new Error('HTTP ' + r.status);
+        var ct = (r.headers && r.headers.get ? (r.headers.get('content-type') || '') : '').toLowerCase();
+        if (ct.indexOf('application/json') === -1) {
+          state.ssoRequired = true;
+          throw new Error('SSO Auth Required');
+        }
         var json = await r.json();
         if (json && Array.isArray(json.sensors)) {
           state.data = json;

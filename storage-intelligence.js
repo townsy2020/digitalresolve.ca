@@ -62,12 +62,12 @@
     var proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
     var isHttps = proto === 'https:';
     return isHttps
-      ? ['https://sensors-lan.digitalresolve.ca/api/sensors', 'https://sensors.digitalresolve.ca/api/sensors']
-      : ['https://sensors-lan.digitalresolve.ca/api/sensors', 'http://192.168.2.35:8097/api/sensors', 'https://sensors.digitalresolve.ca/api/sensors'];
+      ? ['https://wake-lan.digitalresolve.ca/api/sensors', 'https://sensors-lan.digitalresolve.ca/api/sensors', 'https://wake.digitalresolve.ca/api/sensors']
+      : ['https://wake-lan.digitalresolve.ca/api/sensors', 'https://sensors-lan.digitalresolve.ca/api/sensors', 'http://192.168.2.35:8097/api/sensors', 'https://wake.digitalresolve.ca/api/sensors'];
   }
 
   function getSensorCredentialsMode(url) {
-    return /^https:\/\/sensors\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
+    return /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url) ? 'include' : 'omit';
   }
 
   async function fetchStorageSensors() {
@@ -75,8 +75,10 @@
     var lastErr = null;
     for (var i = 0; i < urls.length; i++) {
       var url = urls[i];
+      var isWanWake = /^https:\/\/wake\.digitalresolve\.ca(\/|$)/i.test(url);
+      var timeoutMs = isWanWake ? 6000 : 2500;
       var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, 4000) : null;
+      var tid = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
       try {
         var opts = { method: 'GET', cache: 'no-store', credentials: getSensorCredentialsMode(url) };
         if (ctrl) opts.signal = ctrl.signal;

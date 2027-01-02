@@ -199,16 +199,16 @@
         if (currentVerEl) {
           const rawText = currentVerEl.textContent || '';
           const match = rawText.match(/v\d+\.\d+\.\d+/);
-          const activeVer = match ? match[0] : 'v3.3.2';
+          const activeVer = match ? match[0] : 'v3.3.3';
           const fVer = document.getElementById('footer-version-tag');
           if (fVer) fVer.textContent = activeVer;
           const mVer = document.getElementById('menu-changelog-ver');
           if (mVer) mVer.textContent = activeVer;
         }
 
-      const baseHtmlLines = 38932;
-      const baseCssLines = 7898;
-      const baseJsLines = 10723;
+      const baseHtmlLines = 39464;
+      const baseCssLines = 9028;
+      const baseJsLines = 10727;
       const baseCnameLines = 1;
       const defaultTotal = baseHtmlLines + baseJsLines + baseCssLines + baseCnameLines;
       const totalFormatted = defaultTotal.toLocaleString();
@@ -1283,20 +1283,22 @@
 
     // Dynamic Cluster Power Draw & Thermals Synchronizer
     function updateClusterPowerAndThermalsUI(isDeskOnline) {
-      // 1. Power Draw Card
-      const totalW = document.getElementById('iot-total-watts');
-      const deskW = document.getElementById('iot-desk-watts');
-      const nucW = document.getElementById('iot-nuc-watts');
-      const costEl = document.getElementById('iot-grid-cost');
-      const pwrTag = document.getElementById('iot-power-tag');
+      // 1. Power Draw Card (guarded when live power telemetry module is active)
+      if (!window._hasLivePowerTelemetry) {
+        const totalW = document.getElementById('iot-total-watts');
+        const deskW = document.getElementById('iot-desk-watts');
+        const nucW = document.getElementById('iot-nuc-watts');
+        const costEl = document.getElementById('iot-grid-cost');
+        const pwrTag = document.getElementById('iot-power-tag');
 
-      if (nucW) nucW.textContent = 'Unmetered';
-      if (deskW) deskW.textContent = isDeskOnline ? 'Unmetered' : 'Standby (Unmetered)';
-      if (totalW) totalW.innerHTML = `Unmetered <span style="font-size: 0.9rem; color: #94a3b8;">No Smart Plugs</span>`;
-      if (costEl) costEl.textContent = 'No Smart Plugs';
-      if (pwrTag) {
-        pwrTag.textContent = 'Unmetered';
-        pwrTag.className = 'item-tag online';
+        if (nucW) nucW.textContent = 'Unmetered';
+        if (deskW) deskW.textContent = isDeskOnline ? 'Unmetered' : 'Standby (Unmetered)';
+        if (totalW) totalW.innerHTML = `Unmetered <span style="font-size: 0.9rem; color: #94a3b8;">No Smart Plugs</span>`;
+        if (costEl) costEl.textContent = 'No Smart Plugs';
+        if (pwrTag) {
+          pwrTag.textContent = 'Unmetered';
+          pwrTag.className = 'item-tag online';
+        }
       }
 
       // 2. Thermals Card
@@ -1321,12 +1323,14 @@
       if (storageThroughput) {
         storageThroughput.textContent = 'NVMe';
       }
-      const dnsBlock = document.getElementById('dns-kpi-blocklists');
-      if (dnsBlock) dnsBlock.textContent = 'Not Installed';
-      const dnsRoutes = document.getElementById('dns-kpi-routes');
-      if (dnsRoutes) dnsRoutes.textContent = '7 LAN Routes';
-      const dnsDaemon = document.getElementById('dns-kpi-daemon');
-      if (dnsDaemon) dnsDaemon.textContent = 'Awaiting Install';
+      if (!window._hasLiveAdGuard) {
+        const dnsBlock = document.getElementById('dns-kpi-blocklists');
+        if (dnsBlock) dnsBlock.textContent = 'Not Installed';
+        const dnsRoutes = document.getElementById('dns-kpi-routes');
+        if (dnsRoutes) dnsRoutes.textContent = '13 LAN Routes';
+        const dnsDaemon = document.getElementById('dns-kpi-daemon');
+        if (dnsDaemon) dnsDaemon.textContent = 'Awaiting Install';
+      }
       document.querySelectorAll('#schematic-cf-throughput').forEach(el => el.textContent = 'Cloudflare Edge');
       document.querySelectorAll('#schematic-bell-throughput').forEach(el => el.textContent = 'Bell Fiber');
       document.querySelectorAll('#schematic-vpn-throughput').forEach(el => {
@@ -8352,8 +8356,8 @@
               <h3 style="margin:0; font-size:1.1rem; color:#38bdf8;">AdGuard Home — NUC DNS Sinkhole</h3>
               <button type="button" aria-label="Close dialog" onclick="closeAdGuardConfigModal()" style="background:none; border:none; color:#94a3b8; font-size:1.4rem; cursor:pointer; line-height:1;">&times;</button>
             </div>
-            <p style="font-size:0.86rem; color:#94a3b8; margin:0 0 14px;">Deploy or update AdGuard Home on NUC (<code style="color:#38bdf8;">192.168.2.35:3000</code>) via Docker Compose:</p>
-            <pre style="background:#020617; border:1px solid rgba(148,163,184,0.2); border-radius:8px; padding:12px; font-size:0.76rem; color:#a5f3fc; overflow-x:auto; margin:0 0 16px;">git clone https://github.com/townsy2020/digitalresolve.ca.git &amp;&amp; cd digitalresolve.ca/deploy/adguard &amp;&amp; docker compose up -d</pre>
+            <p style="font-size:0.86rem; color:#94a3b8; margin:0 0 14px;">Deploy or update native Windows AdGuard Home on NUC (<code style="color:#38bdf8;">192.168.2.35:3000</code>) via PowerShell:</p>
+            <pre style="background:#020617; border:1px solid rgba(148,163,184,0.2); border-radius:8px; padding:12px; font-size:0.76rem; color:#a5f3fc; overflow-x:auto; margin:0 0 16px;">git clone https://github.com/townsy2020/digitalresolve.ca.git; cd digitalresolve.ca\deploy\adguard; .\deploy.ps1 -Force</pre>
             <div style="display:flex; gap:10px; justify-content:flex-end;">
               <button type="button" id="btn-copy-modal-cmd" class="btn btn-primary" onclick="copyAdguardDeployCommand()" style="padding:8px 14px; font-size:0.82rem;">Copy Install Command</button>
               <button type="button" class="btn btn-secondary" onclick="closeAdGuardConfigModal()" style="padding:8px 14px; font-size:0.82rem;">Close</button>
@@ -8387,10 +8391,10 @@
     window.closeAdGuardConfigModal = closeAdGuardConfigModal;
 
     function copyAdguardDeployCommand() {
-      const cmd = 'git clone https://github.com/townsy2020/digitalresolve.ca.git && cd digitalresolve.ca/deploy/adguard && docker compose up -d';
+      const cmd = 'git clone https://github.com/townsy2020/digitalresolve.ca.git; cd digitalresolve.ca\\deploy\\adguard; .\\deploy.ps1 -Force';
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         navigator.clipboard.writeText(cmd).then(() => {
-          showToast('success', 'Command Copied', 'AdGuard Docker Compose command copied for NUC deployment.');
+          showToast('success', 'Command Copied', 'Native Windows AdGuard deploy.ps1 command copied for NUC.');
           const btn = document.getElementById('btn-copy-adguard');
           const modalBtn = document.getElementById('btn-copy-modal-cmd');
           if (btn) {

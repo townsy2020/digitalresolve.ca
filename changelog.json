@@ -1,7 +1,26 @@
 {
-    "updatedAt":  "2026-12-31T23:23:54Z",
-    "currentVersion":  "v3.3.2",
+    "updatedAt":  "2027-01-02T03:56:46Z",
+    "currentVersion":  "v3.3.3",
     "releases":  [
+                     {
+                         "version":  "v3.3.3",
+                         "date":  "January 1, 2027",
+                         "title":  "AdGuard Split-Horizon DNS, AI Ops \u0026 Morning Radio, Power/SDR Telemetry Hooks",
+                         "changes":  [
+                                         {
+                                             "label":  "AdGuard Home DNS",
+                                             "text":  "Live port 3000 \u0026 split-horizon status integration in Ops \u0026 AI"
+                                         },
+                                         {
+                                             "label":  "AI Ops \u0026 Briefing Radio",
+                                             "text":  "Local Qwen4 health-digest insights and Piper TTS Morning Briefing Radio RSS feed"
+                                         },
+                                         {
+                                             "label":  "Hardware \u0026 SDR Hooks",
+                                             "text":  "Pre-staged wall-wattage/NUT UPS telemetry, E-Ink summary API, and RTL-SDR sensor readiness"
+                                         }
+                                     ]
+                     },
                      {
                          "version":  "v3.3.2",
                          "date":  "December 31, 2026",

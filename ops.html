@@ -8,8 +8,8 @@
   <meta http-equiv="Expires" content="0">
   <title>Operations &amp; Autonomous Agents - Homelab</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.3.2 - Operations & Autonomous Agents - Homelab">
-  <link rel="stylesheet" href="styles.css?v=3.3.2">
+  <meta name="description" content="Digital Resolve Homelab Operations Deck v3.3.3 - Operations & Autonomous Agents - Homelab">
+  <link rel="stylesheet" href="styles.css?v=3.3.3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -69,6 +69,7 @@
           <a href="ops.html" class="btn-nav active" aria-current="page">OPS &amp; AI</a>
           <a href="gpus.html" class="btn-nav">GPUS</a>
           <a href="sensors.html" class="btn-nav btn-nav-sensors" title="Open Homelab Sensor Dashboard (Native + PRTG Bridge :8097)"><span class="pulse-dot" style="background-color: #10b981; box-shadow: 0 0 8px #10b981;"></span><span>SENSORS</span></a>
+          <a href="chat.html" class="btn-nav btn-nav-chat" title="Open Mobile-First Antigravity Chat (All Desktop &amp; Recent Conversations)"><span class="pulse-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span><span>CHAT</span></a>
         </div>
 
         <div class="nav-divider" aria-hidden="true"></div>
@@ -265,6 +266,11 @@
             <span>Ops &amp; Tools</span> <span class="dropdown-arrow">&#9662;</span>
           </button>
           <div class="dropdown-menu">
+            <a href="chat.html" class="btn-action-item" title="Continue All Antigravity Conversations From Phone or Browser">
+              <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
+              <span>Antigravity Mobile Chat</span>
+              <span class="item-tag online">All Chats</span>
+            </a>
             <button type="button" class="btn-action-item agy-session-link-btn" onclick="openEmbeddedConsole()" title="Open Live Interactive Terminal for Active AGY Session">
               <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 8px #38bdf8;"></span>
               <span>Open AGY Terminal (Auto-Detect)</span>
@@ -288,7 +294,7 @@
             </button>
             <button type="button" class="btn-action-item" onclick="openChangelogModal()" title="View System Release History">
               <span class="dropdown-dot dot-2"></span>
-              <span>Release Changelog (<span id="menu-changelog-ver">v3.3.2</span>)</span>
+              <span>Release Changelog (<span id="menu-changelog-ver">v3.3.3</span>)</span>
             </button>
             <button type="button" class="btn-action-item" id="menu-sso-auth-btn" onclick="lockSSO(true, event)" title="Sign out and refresh deck behind Microsoft 365 SSO">
               <span class="dropdown-dot" style="background-color: #ef4444; box-shadow: 0 0 6px #ef4444;"></span>
@@ -698,7 +704,7 @@
               </div>
               <div class="kpi-mini-card success">
                 <div class="kpi-label">Split-Horizon Rewrites</div>
-                <div class="kpi-val" id="dns-kpi-routes" style="color: #34d399;">7 LAN Routes</div>
+                <div class="kpi-val" id="dns-kpi-routes" style="color: #34d399;">13 LAN Routes</div>
                 <div class="kpi-sub"><span class="dropdown-dot dot-1" style="background:#10b981;"></span> Zero NAT Loopback</div>
               </div>
               <div class="kpi-mini-card purple">
@@ -718,36 +724,60 @@
                 <div style="font-weight: 700; color: #f8fafc; font-size: 0.95rem;">
                   Pre-Configured Split-Horizon DNS Rewrites
                 </div>
-                <span style="font-size: 0.74rem; color: #94a3b8; font-family: monospace;">Local Cluster Resolution (Zero Internet Egress)</span>
+                <span style="font-size: 0.74rem; color: #94a3b8; font-family: monospace;">13 Verified Local Targets (Zero Internet Egress)</span>
               </div>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;">
-                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
-                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">torrents.digitalresolve.ca</div>
-                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.62 (Desktop Workstation)</div>
-                </div>
-                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
-                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">torrents2.digitalresolve.ca</div>
-                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (NUC Server)</div>
-                </div>
-                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
-                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">cam.digitalresolve.ca</div>
-                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Penny Feeder WebRTC)</div>
-                </div>
-                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
-                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">files.digitalresolve.ca</div>
-                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (FileBrowser &amp; File Storage)</div>
-                </div>
                 <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
                   <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">stream.digitalresolve.ca</div>
                   <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (StreamHub / Watch Library)</div>
                 </div>
                 <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
-                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">feeder.local</div>
-                  <div style="color: #f472b6; font-family: monospace;">&rarr; 192.168.2.22 (Smart Feeder Hardware)</div>
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">stream-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (StreamHub LAN HTTPS)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">wake-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Cluster Gateway :8082)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">sensors-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Homelab Sensors :8097)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">vault-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (VaultKeep :8098)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">audio-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Audiobookshelf :3333)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">jellyfin-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Jellyfin Media :8096)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">n8n-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (n8n Automation :5678)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">penny-ai-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Penny Vision NVR)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">prtg-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (PRTG Monitor UI)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">dns-lan.digitalresolve.ca</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (AdGuard Home :3000)</div>
                 </div>
                 <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
                   <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">nuc.local</div>
-                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (NUC Server)</div>
+                  <div style="color: #38bdf8; font-family: monospace;">&rarr; 192.168.2.35 (Intel NUC Core Server)</div>
+                </div>
+                <div style="background: rgba(0, 0, 0, 0.4); padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-size: 0.78rem;">
+                  <div style="color: #cbd5e1; font-weight: 600; margin-bottom: 2px;">feeder.local</div>
+                  <div style="color: #f472b6; font-family: monospace;">&rarr; 192.168.2.22 (Smart Feeder Hardware)</div>
                 </div>
               </div>
             </div>
@@ -758,7 +788,7 @@
                 <div>
                   <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <span style="font-weight: 800; color: #f8fafc; font-size: 0.95rem;">AdGuard Home DNS Configuration Suite</span>
-                    <span class="item-tag warning" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.7rem;">Service Setup Required &bull; Port 3000 Inactive</span>
+                    <span class="item-tag warning" id="adguard-status-badge" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.7rem;">Service Setup Required &bull; Port 3000 Inactive</span>
                   </div>
                   <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 3px;">
                     Homelab DNS filtering and local rewrites ready. Configured for DoT upstreams (1.1.1.1 &bull; 9.9.9.9), HaGeZi + OISD blocklists, and LAN split-horizon.
@@ -817,6 +847,9 @@
                   &bull; NUC 24/7 Server: <strong id="iot-nuc-watts">--</strong><br>
                   &bull; Desktop Active Workstation: <strong id="iot-desk-watts">--</strong><br>
                   &bull; Estimated Monthly Grid Cost: <strong id="iot-grid-cost">Unmetered</strong>
+                </div>
+                <div style="margin-top: 10px;">
+                  <span class="item-tag" id="iot-nut-ups-badge" style="background: rgba(245, 158, 11, 0.12); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.7rem;">NUT UPS: Staged &bull; Awaiting USB-HID UPS</span>
                 </div>
               </div>
 
@@ -934,6 +967,7 @@
     <!-- Daily Morning Report Card (Isolated Module) -->
     <section class="section" id="ops-morning-report-card" aria-label="Daily Morning Report" style="padding: 28px 0 44px; border-top: 1px solid rgba(255, 255, 255, 0.06);">
       <div class="container">
+        <div id="ops-ai-digest-note" style="display: none;"></div>
         <div class="control-matrix-card" id="ops-morning-report-body" style="margin-bottom: 0; padding: 20px 22px; border-color: rgba(56, 189, 248, 0.3);">
           <div style="font-size: 0.82rem; color: #94a3b8;">Loading daily morning system briefing...</div>
         </div>
@@ -952,12 +986,12 @@
         </button>
         <button type="button" class="version-badge-btn" onclick="openChangelogModal()" title="View System Release Changelog">
           <span class="dropdown-dot" style="background-color: #38bdf8; box-shadow: 0 0 6px #38bdf8;"></span>
-          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.3.2</span>
+          <span class="mono" style="font-weight: 700; color: #38bdf8; font-size: 0.8rem;" id="footer-version-tag">v3.3.3</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">(Release Log &rarr;)</span>
         </button>
-        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 57,554 Lines of Code (HTML: 38,932 lines | CSS: 7,898 lines | JS: 10,723 lines | CNAME)">
+        <div class="footer-loc-badge" id="footer-loc-badge" title="Project Codebase Scale: 59,220 Lines of Code (HTML: 39,464 lines | CSS: 9,028 lines | JS: 10,727 lines | CNAME)">
           <span class="dropdown-dot" style="background-color: #a855f7; box-shadow: 0 0 6px #a855f7;"></span>
-          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">57,554</span>
+          <span class="mono" style="font-weight: 700; color: #c084fc; font-size: 0.8rem;" id="project-loc-count">59,220</span>
           <span style="color: #94a3b8; font-size: 0.75rem;">Lines of Code</span>
         </div>
         <div class="footer-links">
@@ -1552,10 +1586,23 @@
       </div>
 
             <div class="changelog-body">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <!-- Version v3.3.2 (Current) -->
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <!-- Version v3.3.3 (Current) -->
         <div class="changelog-entry">
           <div class="changelog-ver-header">
-            <span class="ver-tag current">v3.3.2 | Current</span>
+            <span class="ver-tag current">v3.3.3 | Current</span>
+            <span class="ver-date">January 1, 2027</span>
+          </div>
+          <h4 class="ver-title">AdGuard Split-Horizon DNS, AI Ops &amp; Morning Radio, Power/SDR Telemetry Hooks</h4>
+          <ul class="ver-list">
+            <li><strong>AdGuard Home DNS:</strong> Live port 3000 &amp; split-horizon status integration in Ops &amp; AI</li>
+            <li><strong>AI Ops &amp; Briefing Radio:</strong> Local Qwen4 health-digest insights and Piper TTS Morning Briefing Radio RSS feed</li>
+            <li><strong>Hardware &amp; SDR Hooks:</strong> Pre-staged wall-wattage/NUT UPS telemetry, E-Ink summary API, and RTL-SDR sensor readiness</li>
+          </ul>
+        </div>
+        <!-- Version v3.3.2 -->
+        <div class="changelog-entry">
+          <div class="changelog-ver-header">
+            <span class="ver-tag">v3.3.2</span>
             <span class="ver-date">December 31, 2026</span>
           </div>
           <h4 class="ver-title">SEO, PWA Offline Fallback &amp; M365 Email Hardening</h4>
@@ -3246,8 +3293,9 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=3.3.2"></script>
-  <script src="command-palette.js?v=3.3.2"></script>
-  <script src="morning-report-card.js?v=3.2.2"></script>
+  <script src="app.js?v=3.3.3"></script>
+  <script src="command-palette.js?v=3.3.3"></script>
+  <script src="morning-report-card.js?v=3.3.3"></script>
+  <script src="ops-upgrades.js?v=3.3.3"></script>
 </body>
 </html>
