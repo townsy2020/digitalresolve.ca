@@ -1746,7 +1746,7 @@ html, body {
   }
 
   .agy-chat-model-select {
-    max-width: 150px;
+    max-width: 122px;
   }
 
   #agy-chat-findbar {
@@ -2550,4 +2550,28 @@ div.agy-chat-conv-item {
   background: rgba(16, 185, 129, 0.15);
   border: 1px solid rgba(16, 185, 129, 0.4);
   vertical-align: middle;
+}
+
+/* v26-v27: burn-window composer chip highlight & mobile quick-action chips */
+.agy-chat-usage-chip.is-burn {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.agy-chat-usage-chip.is-burn .agy-chat-usage-dot {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+}
+
+.agy-chat-quick-find {
+  border-color: rgba(250, 204, 21, 0.4);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fef08a;
+}
+
+.agy-chat-quick-export {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.12);
+  color: #e2e8f0;
 }

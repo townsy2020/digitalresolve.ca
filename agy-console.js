@@ -23,6 +23,8 @@
     conversations: [],
     convRev: '',
     txRevByCid: {},
+    memTxCache: {},
+    prefetchAtByCid: {},
     tailByCid: {},
     remoteControl: { daemonRunning: false, instanceName: '', webUrl: RC_FALLBACK_URL },
     jobs: { byId: {}, byCid: {} },
@@ -51,6 +53,7 @@
     transcriptTimer: null,
     jobTimer: null,
     convTimer: null,
+    burnTicker: null,
     lastSteps: [],
     lastStepsSig: '',
     lastConvListSig: '',
@@ -79,6 +82,12 @@
     histIndex: -1,
     histDraftBackup: '',
     scrollPosByCid: {},
+    isTouchScrolling: false,
+    lastUserScrollMs: 0,
+    programmaticScroll: false,
+    deferredSteps: null,
+    scrollSettleTimer: null,
+    loadingOlder: false,
     expandedSteps: {},
     openTools: {},
     fontSize: 'md',
@@ -435,13 +444,9 @@
       var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
       var txt = String(st.text || '').trim();
       if (!isUser && txt) {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(txt).then(function () {
-            showToast('Copied last reply');
-          }).catch(function () { showToast('Copy blocked by browser'); });
-        } else {
-          showToast('Clipboard unavailable');
-        }
+        copyTextToClipboard(txt).then(function () {
+          showToast('Copied last reply');
+        }).catch(function () { showToast('Copy blocked by browser'); });
         return;
       }
     }
@@ -504,6 +509,7 @@
   var SLASH_COMMANDS = [
     { cmd: '/usage', desc: 'Show live Gemini / Claude quota & tokens (instant)', local: true },
     { cmd: '/quota', desc: 'Alias for /usage', local: true },
+    { cmd: '/burn', desc: 'Check quota burn window & reset countdown', local: true },
     { cmd: '/status', desc: 'Show live homelab, tasks & DR health (instant)', local: true },
     { cmd: '/health', desc: 'Alias for /status', local: true },
     { cmd: '/tools', desc: 'Toggle tool-only bubbles for clean reading', local: true },
@@ -595,7 +601,7 @@
     var head = (parts[0] || '').toLowerCase();
     var arg = (parts[1] || '').toLowerCase();
 
-    if (head === '/usage' || head === 'usage' || head === '/quota' || head === 'quota') {
+    if (head === '/usage' || head === 'usage' || head === '/quota' || head === 'quota' || head === '/burn') {
       fetchUsage(true);
       return true;
     }
@@ -671,7 +677,7 @@
       if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
       fetchConversations(false);
       fetchUsage(false);
-      if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
+      if (state.selectedCid && !state.newConvMode) fetchTranscript(true, false);
       return true;
     }
     if (head === '/wake') {
@@ -809,6 +815,8 @@
     } catch (e) {}
     state.convRev = '';
     state.txRevByCid = {};
+    state.memTxCache = {};
+    state.prefetchAtByCid = {};
     state.lastConvListSig = '';
     state.lastQuickbarSig = '';
     state.expandedSteps = {};
@@ -864,6 +872,14 @@
 
   function saveTxCache(cid, steps) {
     if (!UUID_RE.test(String(cid || '')) || !Array.isArray(steps)) return;
+    state.memTxCache[cid] = { steps: steps, ts: Date.now() };
+    var memKeys = Object.keys(state.memTxCache);
+    if (memKeys.length > 16) {
+      memKeys.sort(function (a, b) { return (state.memTxCache[a].ts || 0) - (state.memTxCache[b].ts || 0); });
+      while (memKeys.length > 16) {
+        delete state.memTxCache[memKeys.shift()];
+      }
+    }
     var map = readJsonStorage(STORAGE_TX_CACHE_KEY) || {};
     var slim = steps.slice(-40).map(function (st) {
       var txt = String(st.text || '');
@@ -894,6 +910,9 @@
 
   function loadTxCache(cid) {
     if (!UUID_RE.test(String(cid || ''))) return null;
+    if (state.memTxCache[cid] && Array.isArray(state.memTxCache[cid].steps)) {
+      return state.memTxCache[cid].steps;
+    }
     var map = readJsonStorage(STORAGE_TX_CACHE_KEY);
     if (!map || !map[cid] || !Array.isArray(map[cid].steps)) return null;
     return map[cid].steps;
@@ -1987,7 +2006,7 @@
           if (job.conversationId) state.trackedJobs[jid].conversationId = job.conversationId;
           if (isSameConv && st === 'running' && prevSt !== 'running') {
             if (!job.conversationId || job.conversationId === state.selectedCid) {
-              fetchTranscript(true);
+              fetchTranscript(true, false);
             }
           }
           if (st === 'done' || st === 'error' || st === 'cancelled' || st === 'locked') {
@@ -2006,7 +2025,7 @@
             fetchConversations(true);
             if (isSameConv) {
               if (!job.conversationId || job.conversationId === state.selectedCid) {
-                fetchTranscript(true);
+                fetchTranscript(true, false);
               }
               if (st === 'done' && state.soundEnabled) playChime();
               else if (st === 'error') showToast('Queued turn failed: ' + (job.message || pLabel));
@@ -2308,7 +2327,7 @@
     var matchedPending = false;
     if (pendingApplies) {
       var targetText = pending.text.trim();
-      for (var k = list.length - 1; k >= Math.max(0, list.length - 6); k--) {
+      for (var k = list.length - 1; k >= Math.max(0, list.length - 40); k--) {
         var st = list[k];
         if (!st) continue;
         var stSrc = String(st.source || '').toUpperCase();
@@ -2324,12 +2343,40 @@
       }
     }
 
-    var sig = state.selectedCid + '|' + (state.hideToolOnly ? 'HT' : 'ST') + '|' + state.inChatQuery + '|' + list.length + '|' + (pendingApplies ? ('P:' + (pending.msgId || pending.text.length)) : 'NP') + '|' + (list.length ? JSON.stringify(list[list.length - 1]) : '');
+    var totalStepChars = 0;
+    for (var sci = 0; sci < list.length; sci++) {
+      if (list[sci] && list[sci].text) totalStepChars += String(list[sci].text).length;
+    }
+    var sig = state.selectedCid + '|' + (state.hideToolOnly ? 'HT' : 'ST') + '|' + state.inChatQuery + '|' + list.length + ':' + totalStepChars + '|' + (pendingApplies ? ('P:' + (pending.msgId || pending.text.length)) : 'NP') + '|' + (list.length ? JSON.stringify(list[list.length - 1]) : '');
     if (!forceScroll && sig === state.lastStepsSig) return;
 
     var wrap = el('agy-chat-stream-wrap');
     var prevScrollTop = wrap ? wrap.scrollTop : 0;
-    var isNearBottom = !wrap || (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 120);
+    var prevScrollHeight = wrap ? wrap.scrollHeight : 0;
+    var distFromBottom = wrap ? (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight) : 0;
+    var isNearBottom = !wrap || (distFromBottom < 120);
+
+    // Freeze DOM rebuilds while the user is actively touch/momentum scrolling or scrolled up reading history!
+    if (!forceScroll && !state.loadingOlder && !state.inChatQuery && box.children.length > 0 && !box.querySelector('.agy-chat-welcome')) {
+      var activelyScrolling = Boolean(state.isTouchScrolling || (Date.now() - state.lastUserScrollMs < 1100));
+      if (distFromBottom > 140 || activelyScrolling) {
+        state.deferredSteps = list;
+        if (distFromBottom > 120) state.unreadBelow = true;
+        updateJumpButton();
+        if (activelyScrolling && distFromBottom <= 140 && !state.scrollSettleTimer) {
+          state.scrollSettleTimer = setTimeout(function () {
+            state.scrollSettleTimer = null;
+            if (state.deferredSteps && !state.isTouchScrolling) {
+              var ds = state.deferredSteps;
+              state.deferredSteps = null;
+              renderMessages(ds, false);
+            }
+          }, 1150);
+        }
+        return;
+      }
+    }
+    state.deferredSteps = null;
 
     box.innerHTML = '';
     if (list.length === 0 && !pendingApplies) {
@@ -2607,10 +2654,16 @@
     }
 
     state.lastStepsSig = sig;
+    var wasLoadingOlder = Boolean(state.loadingOlder);
+    state.loadingOlder = false;
     var savedScroll = (!activeFindQ && state.selectedCid && Number.isFinite(state.scrollPosByCid[state.selectedCid]))
       ? state.scrollPosByCid[state.selectedCid]
       : null;
-    if (forceScroll && savedScroll !== null && wrap) {
+    state.programmaticScroll = true;
+    if (wasLoadingOlder && wrap && prevScrollHeight > 0) {
+      wrap.scrollTop = Math.max(0, wrap.scrollHeight - prevScrollHeight + prevScrollTop);
+      state.unreadBelow = (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight) > 120;
+    } else if (forceScroll && savedScroll !== null && wrap) {
       wrap.scrollTop = Math.min(savedScroll, Math.max(0, wrap.scrollHeight - wrap.clientHeight));
       state.unreadBelow = (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight) > 120;
     } else if (forceScroll || isNearBottom) {
@@ -2620,6 +2673,7 @@
       if (wrap) wrap.scrollTop = prevScrollTop;
       state.unreadBelow = true;
     }
+    setTimeout(function () { state.programmaticScroll = false; }, 60);
     updateJumpButton();
   }
 
@@ -2654,6 +2708,14 @@
     if (state.convTimer) {
       clearInterval(state.convTimer);
       state.convTimer = null;
+    }
+    if (state.burnTicker) {
+      clearInterval(state.burnTicker);
+      state.burnTicker = null;
+    }
+    if (state.trackedTimer) {
+      clearTimeout(state.trackedTimer);
+      state.trackedTimer = null;
     }
     if (state.workingElapsedTimer) {
       clearInterval(state.workingElapsedTimer);
@@ -2695,7 +2757,7 @@
           persistCid(job.conversationId);
           if (state.pendingPrompt) state.pendingPrompt.cid = job.conversationId;
           fetchConversations(true);
-          fetchTranscript(true);
+          fetchTranscript(true, true);
         } else if (state.selectedCid && job.conversationId !== state.selectedCid) {
           // User switched away — never yank selectedCid back to an older job!
           state.activeMsgId = '';
@@ -2716,7 +2778,7 @@
         state.pendingPrompt = null;
         renderWorkingIndicator(null);
         showErrorBar(job.message || 'Antigravity job failed.', true);
-        fetchTranscript(true);
+        fetchTranscript(true, false);
         return;
       }
 
@@ -2729,7 +2791,7 @@
         renderWorkingIndicator(null);
         if (status === 'locked') renderLockedBanner(job);
         if (status === 'cancelled') showToast('Turn stopped');
-        fetchTranscript(true);
+        fetchTranscript(true, false);
         fetchConversations(true);
         return;
       }
@@ -2768,6 +2830,31 @@
         fetchConversations(true);
       }
     }, CONV_REFRESH_MS);
+    if (state.burnTicker) clearInterval(state.burnTicker);
+    state.burnTicker = setInterval(function () {
+      if (!document.hidden && state.authenticated && state.usageData) {
+        updateUsageChip();
+        if (state.usageOpen && !state.usageInFlight) renderUsagePanel('');
+      }
+    }, 30000);
+  }
+
+  function prefetchTranscript(cid) {
+    var cleanCid = String(cid || '');
+    if (!state.authenticated || !UUID_RE.test(cleanCid) || cleanCid === state.selectedCid) return;
+    var now = Date.now();
+    if (now - (state.prefetchAtByCid[cleanCid] || 0) < 12000) return;
+    state.prefetchAtByCid[cleanCid] = now;
+    var curTail = state.tailByCid[cleanCid] || DEFAULT_TAIL;
+    var prevRev = (state.memTxCache[cleanCid] && state.txRevByCid[cleanCid]) ? state.txRevByCid[cleanCid] : '';
+    var qs = '?cid=' + encodeURIComponent(cleanCid) + '&tail=' + curTail + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
+    apiFetch('/api/agy/transcript' + qs, { method: 'GET' }, 6000).then(function (data) {
+      if (!data || data.status !== 'success') return;
+      if (data.rev) state.txRevByCid[cleanCid] = data.rev;
+      if (data.unchanged !== true && Array.isArray(data.steps)) {
+        saveTxCache(cleanCid, data.steps);
+      }
+    }).catch(function () {});
   }
 
   async function fetchConversations(silent) {
@@ -2824,7 +2911,7 @@
           state.lastSteps = cachedSteps;
           renderMessages(cachedSteps, true);
         }
-        fetchTranscript(true);
+        fetchTranscript(true, true);
       }
 
       renderConversationList();
@@ -2845,14 +2932,16 @@
     }
   }
 
-  async function fetchTranscript(forceScroll) {
+  async function fetchTranscript(forceFetch, snapToBottom) {
     if (!state.authenticated || !state.selectedCid || state.newConvMode) {
       scheduleTranscriptPoll();
       return;
     }
     var reqCid = state.selectedCid;
+    var doForce = Boolean(forceFetch);
+    var doSnap = (snapToBottom === undefined) ? doForce : Boolean(snapToBottom);
     // Background poll skips only if a request for the SAME conversation is already in flight.
-    if (!forceScroll && state.fetchInFlight && state.txReqCid === reqCid) {
+    if (!doForce && state.fetchInFlight && state.txReqCid === reqCid) {
       scheduleTranscriptPoll();
       return;
     }
@@ -2869,7 +2958,7 @@
 
     try {
       var curTail = state.tailByCid[reqCid] || DEFAULT_TAIL;
-      var prevRev = (!forceScroll && state.lastSteps && state.lastSteps.length > 0 && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
+      var prevRev = (!doForce && state.lastSteps && state.lastSteps.length > 0 && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
       var qs = '?cid=' + encodeURIComponent(reqCid) + '&tail=' + curTail + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
       var data = await apiFetch('/api/agy/transcript' + qs, {
         method: 'GET',
@@ -2897,7 +2986,7 @@
       saveTxCache(reqCid, state.lastSteps);
       renderLockedBanner(state.currentJob);
       renderWorkingIndicator(state.currentJob);
-      renderMessages(state.lastSteps, Boolean(forceScroll));
+      renderMessages(state.lastSteps, doSnap);
       updateHeaderUI();
       if (prevBusy !== isJobActive(state.currentJob)) {
         if (prevBusy && !isJobActive(state.currentJob) && state.soundEnabled) playChime();
@@ -2950,6 +3039,12 @@
     state.activeJobIsNew = false;
     state.newConvMode = false;
     state.currentJob = null;
+    state.deferredSteps = null;
+    state.loadingOlder = false;
+    if (state.scrollSettleTimer) {
+      clearTimeout(state.scrollSettleTimer);
+      state.scrollSettleTimer = null;
+    }
     state.lastSteps = (cachedSteps && cachedSteps.length > 0) ? cachedSteps : [];
     state.lastStepsSig = '';
     if (!cachedSteps || cachedSteps.length === 0 || targetHadUnread) {
@@ -3025,6 +3120,39 @@
     return '';
   }
 
+  function resolveResetCountdown(rawRefresh, resetIso) {
+    if (resetIso) {
+      var ms = new Date(resetIso).getTime();
+      if (Number.isFinite(ms)) {
+        var diffSec = Math.floor((ms - Date.now()) / 1000);
+        if (diffSec <= 0) {
+          return { text: '', inBurnWindow: false, localTime: '' };
+        }
+        var label;
+        if (diffSec >= 86400) {
+          var d = Math.floor(diffSec / 86400);
+          var h = Math.floor((diffSec % 86400) / 3600);
+          label = d + 'd ' + h + 'h';
+        } else {
+          var hrs = Math.floor(diffSec / 3600);
+          var mins = Math.floor((diffSec % 3600) / 60);
+          label = hrs > 0 ? (hrs + 'h ' + mins + 'm') : (Math.max(1, mins) + 'm');
+        }
+        var localClock = '';
+        try {
+          localClock = new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        } catch (e) {}
+        return { text: label, inBurnWindow: diffSec > 0 && diffSec <= 14400, localTime: localClock };
+      }
+    }
+    var raw = String(rawRefresh || '').trim();
+    if (!raw || /^0+\s*m(?:in)?$/i.test(raw)) {
+      return { text: '', inBurnWindow: false, localTime: '' };
+    }
+    var inBurn = /^(?:[1-3]h(?:\s*\d+m)?|0h\s*[1-9]\d*m|[1-9]\d*\s*m(?:in)?)$/i.test(raw);
+    return { text: raw, inBurnWindow: inBurn, localTime: '' };
+  }
+
   function updateUsageChip() {
     var btn = el('agy-chat-usage-btn');
     var txt = el('agy-chat-usage-chip-text');
@@ -3032,23 +3160,29 @@
     var u = state.usageData;
     if (!u || !Number.isFinite(Number(u.weeklyLimitRemaining))) {
       txt.textContent = 'Usage';
-      btn.classList.remove('is-warn', 'is-low');
+      btn.classList.remove('is-warn', 'is-low', 'is-burn');
       return;
     }
     var wk = Math.max(0, Math.min(100, Math.round(Number(u.weeklyLimitRemaining))));
-    txt.textContent = wk + '% wk';
-    btn.classList.remove('is-warn', 'is-low');
+    var wkInfo = resolveResetCountdown(u.weeklyRefresh, u.weeklyResetTime);
+    btn.classList.remove('is-warn', 'is-low', 'is-burn');
     var tier = usageTierClass(wk);
     if (tier) btn.classList.add(tier);
+    if (wkInfo.inBurnWindow && wk >= 10) {
+      txt.textContent = wk + '% wk \u00B7 ' + wkInfo.text;
+      btn.classList.add('is-burn');
+    } else {
+      txt.textContent = wk + '% wk';
+    }
   }
 
-  function renderUsageBarRow(label, pct, resetHint) {
+  function renderUsageBarRow(label, pct, rawRefresh, resetIso) {
     var p = Number.isFinite(Number(pct)) ? Math.max(0, Math.min(100, Number(pct))) : 0;
     var tier = usageTierClass(p);
-    var hintStr = String(resetHint || '').trim();
-    var isBurnWindow = /^(?:[0-3]h(?:\s*\d+m)?|\d+\s*m(?:in)?)$/i.test(hintStr);
-    var hint = hintStr ? (' \u00B7 ' + escapeHtml(hintStr)) : '';
-    var burnBadge = isBurnWindow ? ' <span class="agy-chat-burn-badge">Burn window</span>' : '';
+    var info = resolveResetCountdown(rawRefresh, resetIso);
+    var clockSuffix = (info.inBurnWindow && info.localTime) ? (' (' + info.localTime + ')') : '';
+    var hint = info.text ? (' \u00B7 ' + escapeHtml(info.text + clockSuffix)) : '';
+    var burnBadge = (info.inBurnWindow && p >= 5) ? ' <span class="agy-chat-burn-badge">Burn window</span>' : '';
     return '<div class="agy-chat-usage-row">' +
       '<div class="agy-chat-usage-label"><span>' + escapeHtml(label) + hint + burnBadge + '</span><strong>' + p.toFixed(0) + '%</strong></div>' +
       '<div class="agy-chat-usage-bar"><div class="agy-chat-usage-fill ' + tier + '" style="width:' + p.toFixed(1) + '%"></div></div>' +
@@ -3093,14 +3227,14 @@
 
     var gemHtml = '<div class="agy-chat-usage-group">' +
       '<div class="agy-chat-usage-gtitle">Gemini Models</div>' +
-      renderUsageBarRow('Weekly', gemWk, u.weeklyRefresh || '') +
-      renderUsageBarRow('5-Hour', gem5h, u.fiveHourRefresh || '') +
+      renderUsageBarRow('Weekly', gemWk, u.weeklyRefresh || '', u.weeklyResetTime || '') +
+      renderUsageBarRow('5-Hour', gem5h, u.fiveHourRefresh || '', u.fiveHourResetTime || '') +
       '</div>';
 
     var clHtml = '<div class="agy-chat-usage-group">' +
       '<div class="agy-chat-usage-gtitle">Claude &amp; GPT</div>' +
-      renderUsageBarRow('Weekly', clWk, '') +
-      renderUsageBarRow('5-Hour', cl5h, '') +
+      renderUsageBarRow('Weekly', clWk, u.claudeWeeklyRefresh || '', u.claudeWeeklyResetTime || '') +
+      renderUsageBarRow('5-Hour', cl5h, u.claudeFiveHourRefresh || '', u.claudeFiveHourResetTime || '') +
       '</div>';
 
     var sessTok = (u.activeSession && u.activeSession.sessionTokens) ? u.activeSession.sessionTokens : null;
@@ -3409,8 +3543,15 @@
           };
           scheduleTrackedJobsPoll();
         }
+        state.pendingPrompt = {
+          cid: state.selectedCid,
+          text: text,
+          msgId: busyRes.messageId || '',
+          isNew: false
+        };
+        renderMessages(state.lastSteps || [], true);
         showToast('Queued follow-up for next turn');
-        setTimeout(function () { fetchTranscript(true); }, 400);
+        setTimeout(function () { fetchTranscript(true, false); }, 400);
         return;
       } catch (busyErr) {
         if (sendBtn) sendBtn.disabled = false;
@@ -3584,6 +3725,14 @@
         var cid = btn.getAttribute('data-cid') || '';
         if (cid) selectConversation(cid);
       });
+      var onConvPrefetch = function (ev) {
+        var card = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-conv-item') : null;
+        if (!card) return;
+        var pCid = card.getAttribute('data-cid') || '';
+        if (pCid) prefetchTranscript(pCid);
+      };
+      convList.addEventListener('pointerover', onConvPrefetch, { passive: true });
+      convList.addEventListener('touchstart', onConvPrefetch, { passive: true });
     }
     var quickbar = el('agy-chat-quickbar');
     if (quickbar) {
@@ -3593,6 +3742,14 @@
         var cid = pill.getAttribute('data-cid') || '';
         if (cid) selectConversation(cid);
       });
+      var onQuickPrefetch = function (ev) {
+        var pill = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-qpill') : null;
+        if (!pill) return;
+        var pCid = pill.getAttribute('data-cid') || '';
+        if (pCid) prefetchTranscript(pCid);
+      };
+      quickbar.addEventListener('pointerover', onQuickPrefetch, { passive: true });
+      quickbar.addEventListener('touchstart', onQuickPrefetch, { passive: true });
     }
 
     var ssoUnlock = el('agy-chat-sso-unlock');
@@ -3764,6 +3921,21 @@
           setSoundPref(!state.soundEnabled);
           return;
         }
+        if (cmd === 'find') {
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+          var fbChip = el('agy-chat-findbar');
+          var fiChip = el('agy-chat-find-input');
+          if (fbChip) fbChip.hidden = false;
+          if (fiChip) fiChip.focus();
+          return;
+        }
+        if (cmd === 'export') {
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+          exportCurrentChatMarkdown();
+          return;
+        }
         var prompt = chip.getAttribute('data-prompt') || '';
         if (ta && prompt) {
           ta.value = prompt;
@@ -3930,7 +4102,7 @@
         state.convRev = '';
         if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
         fetchConversations(false);
-        if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
+        if (state.selectedCid && !state.newConvMode) fetchTranscript(true, false);
       });
     }
 
@@ -3958,7 +4130,32 @@
 
     var streamWrap = el('agy-chat-stream-wrap');
     if (streamWrap) {
-      streamWrap.addEventListener('scroll', updateJumpButton, { passive: true });
+      streamWrap.addEventListener('touchstart', function () {
+        state.isTouchScrolling = true;
+      }, { passive: true });
+      var onTouchEndStream = function () {
+        state.isTouchScrolling = false;
+        state.lastUserScrollMs = Date.now();
+      };
+      streamWrap.addEventListener('touchend', onTouchEndStream, { passive: true });
+      streamWrap.addEventListener('touchcancel', onTouchEndStream, { passive: true });
+      streamWrap.addEventListener('wheel', function () {
+        state.lastUserScrollMs = Date.now();
+      }, { passive: true });
+      streamWrap.addEventListener('scroll', function () {
+        if (!state.programmaticScroll) {
+          state.lastUserScrollMs = Date.now();
+        }
+        updateJumpButton();
+        if (state.deferredSteps && !state.isTouchScrolling) {
+          var dist = streamWrap.scrollHeight - streamWrap.scrollTop - streamWrap.clientHeight;
+          if (dist < 100) {
+            var ds = state.deferredSteps;
+            state.deferredSteps = null;
+            renderMessages(ds, false);
+          }
+        }
+      }, { passive: true });
     }
 
     var runningPill = el('agy-chat-running-pill');
@@ -4004,7 +4201,7 @@
           state.pendingPrompt = null;
           renderWorkingIndicator(null);
           showToast('Stop signal sent');
-          setTimeout(function () { fetchTranscript(true); fetchConversations(true); }, 600);
+          setTimeout(function () { fetchTranscript(true, false); fetchConversations(true); }, 600);
         } catch (err) {
           showErrorBar('Stop failed: ' + (err.message || 'Gateway error'));
         } finally {
@@ -4018,7 +4215,15 @@
     if (jumpBtn && streamWrap) {
       jumpBtn.addEventListener('click', function () {
         if (state.selectedCid) delete state.scrollPosByCid[state.selectedCid];
-        streamWrap.scrollTo({ top: streamWrap.scrollHeight, behavior: 'smooth' });
+        state.isTouchScrolling = false;
+        state.lastUserScrollMs = 0;
+        if (state.deferredSteps) {
+          var ds = state.deferredSteps;
+          state.deferredSteps = null;
+          renderMessages(ds, true);
+        } else {
+          streamWrap.scrollTo({ top: streamWrap.scrollHeight, behavior: 'smooth' });
+        }
         state.unreadBelow = false;
         updateJumpButton();
       });
@@ -4064,10 +4269,11 @@
         if (olderBtn) {
           if (state.selectedCid) {
             state.tailByCid[state.selectedCid] = 220;
+            state.loadingOlder = true;
             delete state.txRevByCid[state.selectedCid];
             olderBtn.textContent = 'Loading...';
             olderBtn.disabled = true;
-            fetchTranscript(true);
+            fetchTranscript(true, false);
           }
           return;
         }
@@ -4102,14 +4308,12 @@
           var codeEl = pre ? pre.querySelector('code') : null;
           if (!codeEl) return;
           var text = codeEl.textContent || '';
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(text).then(function () {
-              btn.textContent = 'Copied';
-              showToast('Code copied');
-              haptic(10);
-              setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
-            }).catch(function () {});
-          }
+          copyTextToClipboard(text).then(function () {
+            btn.textContent = 'Copied';
+            showToast('Code copied');
+            haptic(10);
+            setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+          }).catch(function () { showToast('Copy blocked by browser'); });
           return;
         }
         var replyBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-msg-reply-btn') : null;
@@ -4149,14 +4353,12 @@
           var contentEl = bubble ? bubble.querySelector('.agy-chat-msg-content') : null;
           if (!contentEl) return;
           var mText = contentEl.innerText || contentEl.textContent || '';
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(mText).then(function () {
-              mBtn.textContent = 'Copied';
-              showToast('Message copied');
-              haptic(10);
-              setTimeout(function () { mBtn.textContent = 'Copy'; }, 1600);
-            }).catch(function () {});
-          }
+          copyTextToClipboard(mText).then(function () {
+            mBtn.textContent = 'Copied';
+            showToast('Message copied');
+            haptic(10);
+            setTimeout(function () { mBtn.textContent = 'Copy'; }, 1600);
+          }).catch(function () { showToast('Copy blocked by browser'); });
         }
       });
     }
@@ -4206,7 +4408,6 @@
 
     var touchStartX = 0;
     var touchStartY = 0;
-    var touchAtTop = false;
     var touchEligible = false;
     document.addEventListener('touchstart', function (ev) {
       if (!ev.touches || ev.touches.length !== 1 || window.innerWidth > 860) {
@@ -4220,8 +4421,6 @@
       }
       touchStartX = ev.touches[0].clientX;
       touchStartY = ev.touches[0].clientY;
-      var swEl = el('agy-chat-stream-wrap');
-      touchAtTop = Boolean(swEl && swEl.scrollTop <= 2 && target && target.closest && target.closest('#agy-chat-stream-wrap'));
       touchEligible = true;
     }, { passive: true });
     document.addEventListener('touchend', function (ev) {
@@ -4229,19 +4428,9 @@
       touchEligible = false;
       var dx = ev.changedTouches[0].clientX - touchStartX;
       var dy = ev.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dy) > 48) return;
       var sidebar = el('agy-chat-sidebar');
       var isOpen = Boolean(sidebar && sidebar.classList.contains('is-open'));
-      if (!isOpen && touchAtTop && state.authenticated && dy > 88 && Math.abs(dx) < 44) {
-        haptic(10);
-        showToast('Refreshing...');
-        state.convRev = '';
-        if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
-        fetchConversations(false);
-        fetchUsage(false);
-        if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
-        return;
-      }
-      if (Math.abs(dy) > 48) return;
       if (!isOpen && touchStartX < 36 && dx > 64) {
         haptic(8);
         setDrawerOpen(true);
@@ -4365,16 +4554,18 @@
         var firstAct = state.conversations.find(function (c) { return c.isActive; });
         persistCid((firstAct || state.conversations[0]).conversationId);
       }
+      var hadBootCache = false;
       if (state.selectedCid) {
         var cachedTx = loadTxCache(state.selectedCid);
         if (cachedTx && cachedTx.length > 0) {
+          hadBootCache = true;
           state.lastSteps = cachedTx;
           renderMessages(cachedTx, true);
         }
       }
       // Fire conversations + transcript simultaneously (1 RTT instead of 3!)
       var jobs = [fetchConversations(false), fetchUsage(false)];
-      if (state.selectedCid) jobs.push(fetchTranscript(true));
+      if (state.selectedCid) jobs.push(fetchTranscript(true, !hadBootCache));
       await Promise.all(jobs);
       if (state.authenticated) startConvPolling();
       return;
