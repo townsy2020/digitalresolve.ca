@@ -74,6 +74,8 @@
     helpOpen: false,
     deferredInstallPrompt: null,
     installModalOpen: false,
+    convLabels: {},
+    customMacros: [],
     slashMatches: [],
     slashIndex: 0,
     hideToolOnly: false,
@@ -93,6 +95,92 @@
   var STORAGE_SOUND_KEY = 'dr_agy_sound_pref';
   var STORAGE_HIST_KEY = 'dr_agy_prompt_hist_v1';
   var STORAGE_FONT_KEY = 'dr_agy_font_size';
+  var STORAGE_LABELS_KEY = 'dr_agy_conv_labels_v1';
+  var STORAGE_MACROS_KEY = 'dr_agy_custom_macros_v1';
+
+  function loadConvLabels() {
+    var obj = readJsonStorage(STORAGE_LABELS_KEY);
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+  }
+
+  function getConvDisplayTitle(conv) {
+    if (!conv) return '';
+    var cid = conv.conversationId || '';
+    if (cid && state.convLabels && typeof state.convLabels[cid] === 'string' && state.convLabels[cid].trim()) {
+      return state.convLabels[cid].trim();
+    }
+    return conv.title || ('Session (' + (conv.shortId || cid.slice(0, 8)) + ')');
+  }
+
+  function setConvLabel(cid, label) {
+    if (!UUID_RE.test(String(cid || ''))) return;
+    var clean = String(label || '').trim().slice(0, 48);
+    if (clean) state.convLabels[cid] = clean;
+    else delete state.convLabels[cid];
+    writeJsonStorage(STORAGE_LABELS_KEY, state.convLabels);
+    state.lastConvListSig = '';
+    state.lastQuickbarSig = '';
+    renderConversationList(true);
+    updateHeaderUI();
+    showToast(clean ? ('Renamed to "' + clean + '"') : 'Conversation name reset');
+  }
+
+  function loadCustomMacros() {
+    var arr = readJsonStorage(STORAGE_MACROS_KEY);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(function (m) {
+      return m && typeof m.id === 'string' && typeof m.label === 'string' && typeof m.prompt === 'string' && m.prompt.trim();
+    }).slice(0, 10);
+  }
+
+  function saveCustomMacros() {
+    writeJsonStorage(STORAGE_MACROS_KEY, state.customMacros);
+  }
+
+  function renderCustomMacros() {
+    var host = el('agy-chat-custom-macros');
+    if (!host) return;
+    host.innerHTML = '';
+    state.customMacros.forEach(function (m) {
+      var wrap = document.createElement('span');
+      wrap.className = 'agy-chat-macro-wrap';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'agy-chat-macro-btn';
+      btn.setAttribute('data-macro-prompt', m.prompt);
+      btn.title = m.prompt;
+      btn.textContent = m.label;
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'agy-chat-macro-del';
+      del.setAttribute('data-macro-del', m.id);
+      del.setAttribute('aria-label', 'Delete ' + m.label);
+      del.textContent = '\u00D7';
+      wrap.appendChild(btn);
+      wrap.appendChild(del);
+      host.appendChild(wrap);
+    });
+  }
+
+  function addCustomMacro(label, prompt) {
+    var p = String(prompt || '').trim();
+    if (!p) return;
+    var lbl = String(label || '').trim() || (p.length > 24 ? (p.slice(0, 22) + '...') : p);
+    if (lbl.length > 28) lbl = lbl.slice(0, 26) + '..';
+    var next = state.customMacros.filter(function (m) { return m.prompt !== p; });
+    next.unshift({ id: 'm' + Date.now() + Math.floor(Math.random() * 100), label: lbl, prompt: p });
+    state.customMacros = next.slice(0, 10);
+    saveCustomMacros();
+    renderCustomMacros();
+    showToast('Saved quick prompt');
+  }
+
+  function removeCustomMacro(id) {
+    state.customMacros = state.customMacros.filter(function (m) { return m.id !== id; });
+    saveCustomMacros();
+    renderCustomMacros();
+    showToast('Removed quick prompt');
+  }
 
   function isStandaloneApp() {
     try {
@@ -333,7 +421,7 @@
       return;
     }
     var conv = state.conversations.find(function (c) { return c.conversationId === state.selectedCid; });
-    var title = (conv && conv.title) ? conv.title : ('Antigravity Chat ' + (state.selectedCid || '').slice(0, 8));
+    var title = conv ? getConvDisplayTitle(conv) : ('Antigravity Chat ' + (state.selectedCid || '').slice(0, 8));
     var lines = ['# ' + title, '', '- Conversation ID: `' + (state.selectedCid || 'new') + '`', '- Exported: ' + new Date().toISOString(), ''];
     steps.forEach(function (step) {
       if (!step) return;
@@ -386,6 +474,8 @@
     { cmd: '/sound', desc: 'Toggle soft audio chime when agent finishes', local: true },
     { cmd: '/font', desc: 'Text size: /font sm|md|lg (or cycles)', local: true },
     { cmd: '/install', desc: 'Add AGY Chat icon to your phone home screen', local: true },
+    { cmd: '/rename ', desc: 'Nickname current chat: /rename Bedtime Ops (blank resets)', local: true },
+    { cmd: '/macro ', desc: 'Save 1-tap prompt: /macro Label | Prompt text', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
@@ -448,7 +538,7 @@
     if (!ta) return;
     hideSlashMenu();
     var entry = SLASH_COMMANDS.find(function (c) { return c.cmd === cmd; });
-    if (entry && entry.local && cmd !== '/model') {
+    if (entry && entry.local && cmd !== '/model' && cmd !== '/rename ' && cmd !== '/macro ') {
       ta.value = cmd;
       sendChatPrompt();
       return;
@@ -586,6 +676,38 @@
     }
     if (head === '/install') {
       triggerInstallApp();
+      return true;
+    }
+    if (head === '/rename') {
+      if (!state.selectedCid) {
+        showToast('Select a conversation first');
+        return true;
+      }
+      var newLbl = text.trim().slice(head.length).trim();
+      setConvLabel(state.selectedCid, newLbl);
+      return true;
+    }
+    if (head === '/macro') {
+      var mRest = text.trim().slice(head.length).trim();
+      if (!mRest) {
+        showToast('Usage: /macro Label | Prompt text');
+        return true;
+      }
+      var pipeIdx = mRest.indexOf('|');
+      var mLbl = '';
+      var mPrompt = '';
+      if (pipeIdx !== -1) {
+        mLbl = mRest.slice(0, pipeIdx).trim();
+        mPrompt = mRest.slice(pipeIdx + 1).trim();
+      } else {
+        mPrompt = mRest;
+        mLbl = mRest.length > 24 ? (mRest.slice(0, 22) + '...') : mRest;
+      }
+      if (!mPrompt) {
+        showToast('Usage: /macro Label | Prompt text');
+        return true;
+      }
+      addCustomMacro(mLbl, mPrompt);
       return true;
     }
     if (head === '/help') {
@@ -904,6 +1026,19 @@
     return out.join('');
   }
 
+  function highlightCodeSafe(escapedCode) {
+    if (!escapedCode || escapedCode.length > 12000) return escapedCode;
+    var re = /(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;|&#39;(?:\\.|[^&]|&(?!#39;))*?&#39;|\/\/[^\n]*|(^|[ \t])(#[^\n]*)|\$[a-zA-Z_][a-zA-Z0-9_]*|\b(?:const|let|var|function|return|async|await|if|else|elseif|for|foreach|while|try|catch|finally|param|switch|break|continue|true|false|null|import|from|export|class|new|def|in|and|or|not|elif|Write-Host|Invoke-RestMethod|Get-Content|Set-Content|Test-Path)\b|\b\d+(?:\.\d+)?\b)/gm;
+    return escapedCode.replace(re, function (m, _full, leadWs, hashCmt) {
+      if (hashCmt) return leadWs + '<span class="tok-cmt">' + hashCmt + '</span>';
+      if (m.indexOf('//') === 0) return '<span class="tok-cmt">' + m + '</span>';
+      if (m.indexOf('&quot;') === 0 || m.indexOf('&#39;') === 0) return '<span class="tok-str">' + m + '</span>';
+      if (m.charAt(0) === '$') return '<span class="tok-var">' + m + '</span>';
+      if (/^\d/.test(m)) return '<span class="tok-num">' + m + '</span>';
+      return '<span class="tok-kw">' + m + '</span>';
+    });
+  }
+
   // Strictly XSS-safe Markdown: split fenced code blocks, escape HTML before formatting.
   function renderSafeMarkdown(raw) {
     var src = String(raw || '');
@@ -928,8 +1063,9 @@
         }
         code = code.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
         var langBadge = lang ? '<span class="agy-chat-code-lang">' + escapeHtml(lang) + '</span>' : '';
+        var wrapBtn = '<button type="button" class="agy-chat-wrap-btn" aria-pressed="false" aria-label="Toggle line wrap">Wrap</button>';
         var copyBtn = '<button type="button" class="agy-chat-copy-btn" aria-label="Copy code">Copy</button>';
-        html.push('<pre class="agy-chat-code-block"><div class="agy-chat-code-head">' + langBadge + copyBtn + '</div><code>' + escapeHtml(code) + '</code></pre>');
+        html.push('<pre class="agy-chat-code-block"><div class="agy-chat-code-head">' + langBadge + '<span class="agy-chat-code-actions">' + wrapBtn + copyBtn + '</span></div><code>' + highlightCodeSafe(escapeHtml(code)) + '</code></pre>');
       } else {
         html.push(renderTextBlock(part));
       }
@@ -1358,7 +1494,7 @@
     var conv = getSelectedConversation();
     var job = getJobForCid(state.selectedCid);
     if (conv) {
-      if (titleEl) titleEl.textContent = conv.title || ('Session (' + (conv.shortId || conv.conversationId.slice(0, 8)) + ')');
+      if (titleEl) titleEl.textContent = getConvDisplayTitle(conv);
       if (shortEl) {
         shortEl.textContent = conv.shortId || conv.conversationId.slice(0, 8);
         shortEl.hidden = false;
@@ -1424,10 +1560,17 @@
     top.className = 'agy-chat-conv-top';
     var name = document.createElement('span');
     name.className = 'agy-chat-conv-title';
-    name.textContent = conv.title || ('Session (' + (conv.shortId || conv.conversationId.slice(0, 8)) + ')');
+    name.textContent = getConvDisplayTitle(conv);
     var age = document.createElement('span');
     age.className = 'agy-chat-conv-time';
     age.textContent = getRelativeTime(conv.lastActivityUtc);
+    var renBtn = document.createElement('button');
+    renBtn.type = 'button';
+    renBtn.className = 'agy-chat-rename-btn';
+    renBtn.setAttribute('data-rename-cid', conv.conversationId);
+    renBtn.setAttribute('aria-label', 'Rename conversation');
+    renBtn.title = 'Rename';
+    renBtn.textContent = '\u270E';
     var pinBtn = document.createElement('button');
     pinBtn.type = 'button';
     var isPinned = state.pinnedCids.indexOf(conv.conversationId) !== -1;
@@ -1438,6 +1581,7 @@
     pinBtn.textContent = isPinned ? '\u2605' : '\u2606';
     top.appendChild(name);
     top.appendChild(age);
+    top.appendChild(renBtn);
     top.appendChild(pinBtn);
 
     var meta = document.createElement('div');
@@ -1526,7 +1670,7 @@
     }
     bar.hidden = false;
     var sig = active.map(function (c) {
-      return c.conversationId + '|' + (c.title || '') + '|' + (c.busy ? '1' : '0');
+      return c.conversationId + '|' + getConvDisplayTitle(c) + '|' + (c.busy ? '1' : '0');
     }).join(';;');
     if (sig === state.lastQuickbarSig && bar.childNodes.length === active.length) {
       updateSelectedIndicators();
@@ -1541,7 +1685,8 @@
       pill.setAttribute('data-cid', c.conversationId);
       pill.setAttribute('role', 'tab');
       pill.setAttribute('aria-selected', (!state.newConvMode && c.conversationId === state.selectedCid) ? 'true' : 'false');
-      pill.title = c.title || c.shortId || c.conversationId;
+      var dispTitle = getConvDisplayTitle(c);
+      pill.title = dispTitle;
 
       var dot = document.createElement('span');
       var job = getJobForCid(c.conversationId);
@@ -1550,8 +1695,7 @@
 
       var lbl = document.createElement('span');
       lbl.className = 'agy-chat-qpill-label';
-      var rawTitle = c.title || ('Session ' + (c.shortId || c.conversationId.slice(0, 8)));
-      lbl.textContent = rawTitle.replace(/^Antigravity Session \(/, '').replace(/\)$/, '');
+      lbl.textContent = dispTitle.replace(/^Antigravity Session \(/, '').replace(/\)$/, '');
 
       pill.appendChild(dot);
       pill.appendChild(lbl);
@@ -1567,7 +1711,8 @@
     var q = state.searchQuery.trim().toLowerCase();
     var filtered = state.conversations.filter(function (c) {
       if (!q) return true;
-      return String(c.title || '').toLowerCase().indexOf(q) !== -1 ||
+      return getConvDisplayTitle(c).toLowerCase().indexOf(q) !== -1 ||
+        String(c.title || '').toLowerCase().indexOf(q) !== -1 ||
         String(c.shortId || '').toLowerCase().indexOf(q) !== -1 ||
         String(c.workspace || '').toLowerCase().indexOf(q) !== -1 ||
         String(c.lastMessagePreview || '').toLowerCase().indexOf(q) !== -1;
@@ -1576,7 +1721,7 @@
     var listSig = q + '||' + filtered.map(function (c) {
       var job = getJobForCid(c.conversationId);
       var running = (c.busy || isJobActive(job)) ? '1' : '0';
-      return c.conversationId + '|' + (c.isActive ? '1' : '0') + '|' + running + '|' + (c.title || '') + '|' + (c.lastMessagePreview || '') + '|' + (c.lastActivityUtc || '');
+      return c.conversationId + '|' + (c.isActive ? '1' : '0') + '|' + running + '|' + getConvDisplayTitle(c) + '|' + (c.lastMessagePreview || '') + '|' + (c.lastActivityUtc || '');
     }).join(';;');
 
     if (!forceRebuild && listSig === state.lastConvListSig) {
@@ -2836,6 +2981,22 @@
     var convList = el('agy-chat-conv-list');
     if (convList) {
       convList.addEventListener('click', function (ev) {
+        var ren = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-rename-btn') : null;
+        if (ren) {
+          ev.stopPropagation();
+          var rCid = ren.getAttribute('data-rename-cid') || '';
+          if (rCid && rCid !== state.selectedCid) selectConversation(rCid);
+          setDrawerOpen(false);
+          var rTa = el('agy-chat-textarea');
+          if (rTa) {
+            var curLbl = state.convLabels[rCid] || '';
+            rTa.value = '/rename ' + curLbl;
+            autoResizeTextarea(rTa);
+            rTa.focus();
+            showToast('Type new name and press Send');
+          }
+          return;
+        }
         var pin = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-pin-btn') : null;
         if (pin) {
           ev.stopPropagation();
@@ -3039,6 +3200,48 @@
       });
     });
 
+    var saveMacroBtn = el('agy-chat-save-macro-btn');
+    if (saveMacroBtn) {
+      saveMacroBtn.addEventListener('click', function () {
+        var draft = ta ? ta.value.trim() : '';
+        if (draft) {
+          var lbl = draft.length > 24 ? (draft.slice(0, 22) + '...') : draft;
+          addCustomMacro(lbl, draft);
+        } else if (ta) {
+          ta.value = '/macro ';
+          autoResizeTextarea(ta);
+          ta.focus();
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+          showToast('Type /macro Label | Prompt text');
+        }
+      });
+    }
+    var customMacrosHost = el('agy-chat-custom-macros');
+    if (customMacrosHost) {
+      customMacrosHost.addEventListener('click', function (ev) {
+        var del = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-macro-del') : null;
+        if (del) {
+          ev.stopPropagation();
+          var dId = del.getAttribute('data-macro-del') || '';
+          if (dId) removeCustomMacro(dId);
+          return;
+        }
+        var mBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-macro-btn') : null;
+        if (mBtn && ta) {
+          var prompt = mBtn.getAttribute('data-macro-prompt') || '';
+          if (prompt) {
+            ta.value = prompt;
+            autoResizeTextarea(ta);
+            saveDraft(state.selectedCid, ta.value);
+            ta.focus();
+          }
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
     var toolsToggle = el('agy-chat-tools-toggle');
     if (toolsToggle) {
       toolsToggle.addEventListener('click', function () {
@@ -3209,6 +3412,16 @@
           }
           expBtn.textContent = nowClamped ? 'Show full reply' : 'Collapse reply';
           expBtn.setAttribute('aria-expanded', nowClamped ? 'false' : 'true');
+          return;
+        }
+        var wrapBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-wrap-btn') : null;
+        if (wrapBtn) {
+          var wPre = wrapBtn.closest('.agy-chat-code-block');
+          if (!wPre) return;
+          var nowWrapped = wPre.classList.toggle('is-wrapped');
+          wrapBtn.classList.toggle('is-wrapped', nowWrapped);
+          wrapBtn.setAttribute('aria-pressed', nowWrapped ? 'true' : 'false');
+          haptic(6);
           return;
         }
         var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-copy-btn') : null;
@@ -3407,6 +3620,9 @@
     state.hideToolOnly = loadHideToolsPref();
     state.soundEnabled = loadSoundPref();
     state.promptHistory = loadPromptHistory();
+    state.convLabels = loadConvLabels();
+    state.customMacros = loadCustomMacros();
+    renderCustomMacros();
     setFontPref(loadFontPref(), true);
     if (isStandaloneApp()) hideInstallButtons();
     var wantNew = false;
