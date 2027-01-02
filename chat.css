@@ -1485,6 +1485,12 @@ html, body {
   color: #bae6fd;
 }
 
+.agy-chat-quick-sound {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(167, 139, 250, 0.14);
+  color: #ddd6fe;
+}
+
 @media (max-width: 640px) {
   .agy-chat-usage-grid {
     grid-template-columns: 1fr;
@@ -1722,6 +1728,76 @@ html, body {
   .agy-chat-model-select {
     max-width: 150px;
   }
+
+  #agy-chat-findbar {
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
+  .agy-chat-find-count {
+    font-size: 0.66rem;
+    padding: 2px 6px;
+  }
+}
+
+/* v14: bubble actions, active find highlight & live service pills */
+.agy-chat-msg-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.agy-chat-msg-actions .agy-chat-msg-copy-btn {
+  margin-left: 0;
+}
+
+.agy-chat-mark.is-current {
+  background: rgba(250, 204, 21, 0.58);
+  color: #0b0f17;
+  box-shadow: 0 0 0 1.5px #38bdf8;
+  font-weight: 700;
+}
+
+.agy-chat-svc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.agy-chat-svc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+.agy-chat-svc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+
+.agy-chat-svc-dot.is-ok {
+  background: #34d399;
+}
+
+.agy-chat-svc-dot.is-warn {
+  background: #fbbf24;
+}
+
+.agy-chat-svc-dot.is-err {
+  background: #f87171;
 }
 
 /* v12: search highlight, day separators & inline /status panel */

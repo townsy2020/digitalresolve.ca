@@ -9,7 +9,7 @@
   <title>Antigravity Chat &mdash; Digital Resolve</title>
   <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="chat.css?v=10">
+  <link rel="stylesheet" href="chat.css?v=11">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -114,6 +114,8 @@
       <div id="agy-chat-findbar" class="agy-chat-findbar" hidden>
         <input type="search" id="agy-chat-find-input" class="agy-chat-input" placeholder="Find in this conversation..." aria-label="Find in this conversation" autocomplete="off">
         <span id="agy-chat-find-count" class="agy-chat-find-count" hidden aria-live="polite"></span>
+        <button type="button" id="agy-chat-find-prev" class="agy-chat-usage-mini-btn" aria-label="Previous match" title="Previous match (Shift+Enter)" hidden>&lsaquo;</button>
+        <button type="button" id="agy-chat-find-next" class="agy-chat-usage-mini-btn" aria-label="Next match" title="Next match (Enter)" hidden>&rsaquo;</button>
         <button type="button" id="agy-chat-find-clear" class="agy-chat-usage-mini-btn" aria-label="Close search">&times;</button>
       </div>
 
@@ -244,6 +246,7 @@
         <div id="agy-chat-chips-row" class="agy-chat-chips-row" hidden>
           <button type="button" class="agy-chat-quick-chip agy-chat-quick-usage" data-cmd="usage">/usage (Quota)</button>
           <button type="button" class="agy-chat-quick-chip agy-chat-quick-status" data-cmd="status">/status (Health)</button>
+          <button type="button" class="agy-chat-quick-chip agy-chat-quick-sound" data-cmd="sound">/sound (Chime)</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Summarize what we did last and what's next.">Summarize recent work</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Check cluster health and uptime stats.">Cluster health</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Review current git branch and uncommitted changes.">Git status</button>
@@ -260,6 +263,6 @@
     </div>
   </div>
 
-  <script src="agy-console.js?v=13" defer></script>
+  <script src="agy-console.js?v=14" defer></script>
 </body>
 </html>
