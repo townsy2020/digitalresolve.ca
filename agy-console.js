@@ -58,6 +58,11 @@
     usageOpen: false,
     usageInFlight: false,
     usageFetchedAt: '',
+    statusData: null,
+    statusOpen: false,
+    statusInFlight: false,
+    statusFetchedAt: '',
+    scrollPosByCid: {},
     slashMatches: [],
     slashIndex: 0,
     hideToolOnly: false,
@@ -219,6 +224,8 @@
   var SLASH_COMMANDS = [
     { cmd: '/usage', desc: 'Show live Gemini / Claude quota & tokens (instant)', local: true },
     { cmd: '/quota', desc: 'Alias for /usage', local: true },
+    { cmd: '/status', desc: 'Show live homelab, tasks & DR health (instant)', local: true },
+    { cmd: '/health', desc: 'Alias for /status', local: true },
     { cmd: '/tools', desc: 'Toggle tool-only bubbles for clean reading', local: true },
     { cmd: '/find', desc: 'Search inside this conversation', local: true },
     { cmd: '/pin', desc: 'Pin or unpin current conversation', local: true },
@@ -303,6 +310,10 @@
 
     if (head === '/usage' || head === 'usage' || head === '/quota' || head === 'quota') {
       fetchUsage(true);
+      return true;
+    }
+    if (head === '/status' || head === 'status' || head === '/health' || head === 'health') {
+      fetchClusterStatus(true, false);
       return true;
     }
     if (head === '/tools') {
@@ -1323,7 +1334,7 @@
     var wrap = el('agy-chat-stream-wrap');
     var jumpBtn = el('agy-chat-jump-btn');
     if (!wrap || !jumpBtn) return;
-    if (!state.authenticated || state.newConvMode) {
+    if (!state.authenticated || state.newConvMode || state.statusOpen || state.usageOpen) {
       jumpBtn.hidden = true;
       return;
     }
@@ -1383,6 +1394,62 @@
     }
   }
 
+  function highlightTextNodes(rootEl, query) {
+    if (!rootEl || !query) return;
+    var qLower = String(query).toLowerCase();
+    if (!qLower) return;
+    var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      var parent = node.parentElement;
+      if (!parent) continue;
+      if (parent.closest('button, .agy-chat-code-head, mark')) continue;
+      if (node.nodeValue && node.nodeValue.toLowerCase().indexOf(qLower) !== -1) {
+        nodes.push(node);
+      }
+    }
+    var qLen = qLower.length;
+    nodes.forEach(function (tn) {
+      var raw = tn.nodeValue;
+      var lower = raw.toLowerCase();
+      var idx = lower.indexOf(qLower);
+      if (idx === -1) return;
+      var frag = document.createDocumentFragment();
+      var pos = 0;
+      while (idx !== -1) {
+        if (idx > pos) frag.appendChild(document.createTextNode(raw.slice(pos, idx)));
+        var mark = document.createElement('mark');
+        mark.className = 'agy-chat-mark';
+        mark.textContent = raw.slice(idx, idx + qLen);
+        frag.appendChild(mark);
+        pos = idx + qLen;
+        idx = lower.indexOf(qLower, pos);
+      }
+      if (pos < raw.length) frag.appendChild(document.createTextNode(raw.slice(pos)));
+      if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+    });
+  }
+
+  function formatDayDivider(value) {
+    if (!value) return null;
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return null;
+    var y = d.getFullYear();
+    var m = d.getMonth();
+    var day = d.getDate();
+    var key = y + '-' + (m < 9 ? '0' : '') + (m + 1) + '-' + (day < 10 ? '0' : '') + day;
+    var now = new Date();
+    var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var targetStart = new Date(y, m, day).getTime();
+    var diffDays = Math.round((todayStart - targetStart) / 86400000);
+    var label;
+    if (diffDays === 0) label = 'Today';
+    else if (diffDays === 1) label = 'Yesterday';
+    else label = d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    return { key: key, label: label };
+  }
+
   function renderMessages(steps, forceScroll) {
     var box = el('agy-chat-messages');
     if (!box) return;
@@ -1436,33 +1503,16 @@
     box.innerHTML = '';
     if (list.length === 0 && !pendingApplies) {
       box.innerHTML = '<div class="agy-chat-welcome"><h3>No messages yet</h3><p>Send a prompt below to continue this conversation.</p></div>';
-      if (findCountEl) {
-      if (activeFindQ) {
-        findCountEl.textContent = visibleCount === 1 ? '1 match' : (visibleCount + ' matches');
-        findCountEl.hidden = false;
-      } else {
-        findCountEl.hidden = true;
-      }
-    }
-    if (activeFindQ && visibleCount === 0 && !pendingApplies) {
-      var noMatch = document.createElement('div');
-      noMatch.className = 'agy-chat-welcome';
-      var nh = document.createElement('h3');
-      nh.textContent = 'No matches';
-      var np = document.createElement('p');
-      np.textContent = 'No messages match "' + state.inChatQuery.trim() + '".';
-      noMatch.appendChild(nh);
-      noMatch.appendChild(np);
-      box.appendChild(noMatch);
-    }
-
-    state.lastStepsSig = sig;
+      var emptyFc = el('agy-chat-find-count');
+      if (emptyFc) emptyFc.hidden = true;
+      state.lastStepsSig = sig;
       return;
     }
 
     var findCountEl = el('agy-chat-find-count');
     var activeFindQ = state.inChatQuery ? state.inChatQuery.trim().toLowerCase() : '';
     var visibleCount = 0;
+    var lastDayKey = '';
 
     list.forEach(function (step) {
       if (!step) return;
@@ -1478,6 +1528,19 @@
       if (!text && tools.length === 0) return;
       visibleCount++;
 
+      var stepTs = step.time || step.createdAt || step.timestamp;
+      var dayInfo = formatDayDivider(stepTs);
+      if (dayInfo && dayInfo.key !== lastDayKey) {
+        lastDayKey = dayInfo.key;
+        var sep = document.createElement('div');
+        sep.className = 'agy-chat-day-sep';
+        sep.setAttribute('role', 'separator');
+        var sepSpan = document.createElement('span');
+        sepSpan.textContent = dayInfo.label;
+        sep.appendChild(sepSpan);
+        box.appendChild(sep);
+      }
+
       var row = document.createElement('div');
       row.className = 'agy-chat-msg ' + (isUser ? 'user' : 'agent');
 
@@ -1491,7 +1554,7 @@
       who.textContent = isUser ? 'You' : 'Antigravity';
       var ts = document.createElement('span');
       ts.className = 'agy-chat-msg-time';
-      ts.textContent = formatTimeShort(step.time || step.createdAt);
+      ts.textContent = formatTimeShort(stepTs);
       meta.appendChild(who);
       if (ts.textContent) meta.appendChild(ts);
       if (!isUser && text) {
@@ -1512,6 +1575,9 @@
           content.textContent = text;
         } else {
           content.innerHTML = renderSafeMarkdown(text);
+        }
+        if (activeFindQ) {
+          highlightTextNodes(content, activeFindQ);
         }
         bubble.appendChild(content);
       }
@@ -1598,7 +1664,13 @@
     }
 
     state.lastStepsSig = sig;
-    if (forceScroll || isNearBottom) {
+    var savedScroll = (!activeFindQ && state.selectedCid && Number.isFinite(state.scrollPosByCid[state.selectedCid]))
+      ? state.scrollPosByCid[state.selectedCid]
+      : null;
+    if (forceScroll && savedScroll !== null && wrap) {
+      wrap.scrollTop = Math.min(savedScroll, Math.max(0, wrap.scrollHeight - wrap.clientHeight));
+      state.unreadBelow = (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight) > 120;
+    } else if (forceScroll || isNearBottom) {
       state.unreadBelow = false;
       if (wrap) wrap.scrollTop = wrap.scrollHeight;
     } else if (list.length > 0) {
@@ -1889,13 +1961,21 @@
       setDrawerOpen(false);
       return;
     }
+    var wrap = el('agy-chat-stream-wrap');
+    if (wrap && state.selectedCid && !state.newConvMode) {
+      var dist = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight;
+      if (dist > 120) state.scrollPosByCid[state.selectedCid] = wrap.scrollTop;
+      else delete state.scrollPosByCid[state.selectedCid];
+    }
     var ta = el('agy-chat-textarea');
     if (ta) saveDraft(state.selectedCid, ta.value);
+    var targetHadUnread = Boolean(state.unreadCids[cid]);
     state.newConvMode = false;
     state.currentJob = null;
     state.lastStepsSig = '';
     delete state.txRevByCid[cid];
     delete state.unreadCids[cid];
+    if (targetHadUnread) delete state.scrollPosByCid[cid];
     persistCid(cid);
     if (ta) {
       ta.value = loadDraft(cid);
@@ -1990,6 +2070,7 @@
     if (!panel) return;
     if (btn) btn.setAttribute('aria-expanded', state.usageOpen ? 'true' : 'false');
     panel.hidden = !state.usageOpen;
+    updateJumpButton();
     if (!state.usageOpen) return;
 
     var rLabel = state.usageInFlight ? 'Refreshing...' : 'Refresh';
@@ -2065,6 +2146,8 @@
     if (state.usageInFlight) return;
     state.usageInFlight = true;
     if (openPanel) {
+      state.statusOpen = false;
+      renderStatusPanel('');
       state.usageOpen = true;
       renderUsagePanel('');
     }
@@ -2090,6 +2173,143 @@
     } finally {
       state.usageInFlight = false;
       if (state.usageOpen) renderUsagePanel('');
+    }
+  }
+
+  function renderStatusPanel(errMsg) {
+    var panel = el('agy-chat-status-panel');
+    if (!panel) return;
+    panel.hidden = !state.statusOpen;
+    updateJumpButton();
+    if (!state.statusOpen) return;
+
+    var rLabel = state.statusInFlight ? 'Refreshing...' : 'Refresh';
+    var rDis = state.statusInFlight ? ' disabled' : '';
+    var head = '<div class="agy-chat-usage-head">' +
+      '<span class="agy-chat-usage-title">Homelab &amp; Cluster Health</span>' +
+      '<div class="agy-chat-usage-actions">' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-status-refresh"' + rDis + '>' + rLabel + '</button>' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-status-close" aria-label="Close status panel">&times;</button>' +
+      '</div></div>';
+
+    if (errMsg) {
+      panel.innerHTML = head + '<div style="font-size:0.78rem;color:#fca5a5;">' + escapeHtml(errMsg) + '</div>';
+      bindStatusPanelButtons();
+      return;
+    }
+
+    var d = state.statusData;
+    if (!d) {
+      panel.innerHTML = head + '<div style="font-size:0.78rem;color:#94a3b8;">Loading cluster status...</div>';
+      bindStatusPanelButtons();
+      return;
+    }
+
+    var rawStatus = String(d.status || 'healthy').toLowerCase();
+    var overallLabel = rawStatus === 'healthy' || rawStatus === 'ok' ? 'HEALTHY' : (rawStatus === 'degraded' || rawStatus === 'warn' || rawStatus === 'warning' ? 'DEGRADED' : 'ERROR');
+    var overallCls = overallLabel === 'HEALTHY' ? 'is-ok' : (overallLabel === 'DEGRADED' ? 'is-warn' : 'is-err');
+
+    var deskOk = Boolean(state.desktopOnline);
+    var rcOk = Boolean(state.remoteControl && state.remoteControl.daemonRunning);
+    var gwKind = state.gatewayBase === LAN_GATEWAY ? 'LAN' : 'WAN';
+    var gwLabel = gwKind + (state.lastRttMs != null ? (' \u00B7 ' + state.lastRttMs + 'ms') : '');
+
+    var failedTasks = Number(d.failedTaskCount || 0);
+    var tasksScanned = Number(d.tasksScanned || 0);
+    var tasksCls = failedTasks > 0 ? 'is-err' : 'is-ok';
+
+    var drPass = Number(d.drPass || 0);
+    var drFail = Number(d.drFail || 0);
+    var drWarn = Number(d.drWarn || 0);
+    var drTotal = drPass + drFail + drWarn;
+    var drStatus = String(d.drStatus || 'ok').toUpperCase();
+    var drCls = drFail > 0 ? 'is-err' : (drWarn > 0 ? 'is-warn' : 'is-ok');
+
+    function kpiCard(label, val, cls) {
+      return '<div class="agy-chat-status-kpi">' +
+        '<div class="agy-chat-status-kpi-label">' + escapeHtml(label) + '</div>' +
+        '<div class="agy-chat-status-kpi-val' + (cls ? (' ' + cls) : '') + '">' + escapeHtml(val) + '</div>' +
+        '</div>';
+    }
+
+    var kpis = '<div class="agy-chat-status-kpis">' +
+      kpiCard('Overall', overallLabel, overallCls) +
+      kpiCard('Desktop', deskOk ? 'Online' : 'Offline', deskOk ? 'is-ok' : 'is-err') +
+      kpiCard('Remote Control', rcOk ? 'Running' : 'Offline', rcOk ? 'is-ok' : 'is-warn') +
+      kpiCard('Gateway', gwLabel, '') +
+      kpiCard('Tasks', failedTasks + ' failed / ' + tasksScanned, tasksCls) +
+      kpiCard('DR Backups', drStatus + ' (' + drPass + '/' + drTotal + ')', drCls) +
+      '</div>';
+
+    var summaryHtml = d.summary ? ('<div class="agy-chat-status-summary">' + escapeHtml(String(d.summary)) + '</div>') : '';
+
+    var errsHtml = '';
+    if (Array.isArray(d.logErrors) && d.logErrors.length > 0) {
+      var sortedErrs = d.logErrors.slice().sort(function (a, b) {
+        var ar = a && a.recovered ? 1 : 0;
+        var br = b && b.recovered ? 1 : 0;
+        return ar - br;
+      }).slice(0, 3);
+      var errItems = sortedErrs.map(function (e) {
+        var where = ((e.host || '') ? (e.host + '/') : '') + (e.log || 'log');
+        var when = e.lastAt ? (' [' + e.lastAt + ']') : '';
+        var sample = String(e.sample || '');
+        if (sample.length > 110) sample = sample.slice(0, 107) + '...';
+        var recTag = e.recovered ? ' <span class="is-recovered">[recovered]</span>' : '';
+        return '<div class="agy-chat-status-err-item"><strong>' + escapeHtml(where + when) + '</strong>' + recTag + '<br>' + escapeHtml(sample) + '</div>';
+      }).join('');
+      errsHtml = '<div class="agy-chat-status-errors">' + errItems + '</div>';
+    }
+
+    var footParts = [];
+    if (d.generatedAt) footParts.push('<span>Digest: <strong>' + escapeHtml(getRelativeTime(d.generatedAt) || d.generatedAt) + '</strong></span>');
+    if (state.statusFetchedAt) footParts.push('<span>Updated: <strong>' + escapeHtml(state.statusFetchedAt) + '</strong></span>');
+
+    panel.innerHTML = head + kpis + summaryHtml + errsHtml + '<div class="agy-chat-usage-foot">' + footParts.join('') + '</div>';
+    bindStatusPanelButtons();
+  }
+
+  function bindStatusPanelButtons() {
+    var rBtn = el('agy-chat-status-refresh');
+    var cBtn = el('agy-chat-status-close');
+    if (rBtn) rBtn.addEventListener('click', function () { fetchClusterStatus(true, true); });
+    if (cBtn) cBtn.addEventListener('click', function () {
+      state.statusOpen = false;
+      renderStatusPanel('');
+    });
+  }
+
+  async function fetchClusterStatus(openPanel, isManual) {
+    if (!state.authenticated) return;
+    if (state.statusInFlight) return;
+    state.statusInFlight = true;
+    if (openPanel) {
+      state.usageOpen = false;
+      renderUsagePanel('');
+      state.statusOpen = true;
+      renderStatusPanel('');
+    }
+    try {
+      var data = await apiFetch('/api/health-digest?_=' + Date.now(), { method: 'GET', cache: 'no-store' }, 8000);
+      state.statusData = data || null;
+      state.statusFetchedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (isManual) showToast('Status refreshed (' + state.statusFetchedAt + ')');
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        clearCaches();
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+        return;
+      }
+      if (state.statusOpen) {
+        state.statusInFlight = false;
+        renderStatusPanel('Failed to load status: ' + (err.message || 'Gateway error'));
+        return;
+      }
+    } finally {
+      state.statusInFlight = false;
+      if (state.statusOpen) renderStatusPanel('');
     }
   }
 
@@ -2135,6 +2355,7 @@
 
     ta.value = '';
     saveDraft(state.selectedCid, '');
+    if (state.selectedCid) delete state.scrollPosByCid[state.selectedCid];
     autoResizeTextarea(ta);
 
     renderMessages(state.lastSteps || [], true);
@@ -2349,8 +2570,13 @@
       usageBtn.addEventListener('click', function () {
         if (!state.authenticated) return;
         state.usageOpen = !state.usageOpen;
-        if (state.usageOpen) fetchUsage(true);
-        else renderUsagePanel('');
+        if (state.usageOpen) {
+          state.statusOpen = false;
+          renderStatusPanel('');
+          fetchUsage(true);
+        } else {
+          renderUsagePanel('');
+        }
       });
     }
 
@@ -2361,6 +2587,12 @@
           if (chipsRow) chipsRow.hidden = true;
           if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
           fetchUsage(true);
+          return;
+        }
+        if (cmd === 'status') {
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+          fetchClusterStatus(true, false);
           return;
         }
         var prompt = chip.getAttribute('data-prompt') || '';
@@ -2507,6 +2739,7 @@
     var jumpBtn = el('agy-chat-jump-btn');
     if (jumpBtn && streamWrap) {
       jumpBtn.addEventListener('click', function () {
+        if (state.selectedCid) delete state.scrollPosByCid[state.selectedCid];
         streamWrap.scrollTo({ top: streamWrap.scrollHeight, behavior: 'smooth' });
         state.unreadBelow = false;
         updateJumpButton();
@@ -2561,6 +2794,9 @@
       if (ev.key === 'Escape') {
         if (slashMenu && !slashMenu.hidden) {
           hideSlashMenu();
+        } else if (state.statusOpen) {
+          state.statusOpen = false;
+          renderStatusPanel('');
         } else if (state.usageOpen) {
           state.usageOpen = false;
           renderUsagePanel('');
