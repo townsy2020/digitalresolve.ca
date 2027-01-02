@@ -71,6 +71,8 @@
     scrollPosByCid: {},
     fontSize: 'md',
     helpOpen: false,
+    deferredInstallPrompt: null,
+    installModalOpen: false,
     slashMatches: [],
     slashIndex: 0,
     hideToolOnly: false,
@@ -90,6 +92,58 @@
   var STORAGE_SOUND_KEY = 'dr_agy_sound_pref';
   var STORAGE_HIST_KEY = 'dr_agy_prompt_hist_v1';
   var STORAGE_FONT_KEY = 'dr_agy_font_size';
+
+  function isStandaloneApp() {
+    try {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function hideInstallButtons() {
+    var b1 = el('agy-chat-install-btn');
+    var b2 = el('agy-chat-sso-install-btn');
+    if (b1) b1.hidden = true;
+    if (b2) b2.hidden = true;
+  }
+
+  function openInstallModal() {
+    var modal = el('agy-chat-install-modal');
+    if (!modal) return;
+    var nativeBtn = el('agy-chat-install-native-btn');
+    if (nativeBtn) nativeBtn.hidden = !state.deferredInstallPrompt;
+    setDrawerOpen(false);
+    modal.hidden = false;
+    state.installModalOpen = true;
+  }
+
+  function closeInstallModal() {
+    var modal = el('agy-chat-install-modal');
+    if (modal) modal.hidden = true;
+    state.installModalOpen = false;
+  }
+
+  async function triggerInstallApp() {
+    if (state.deferredInstallPrompt) {
+      try {
+        await state.deferredInstallPrompt.prompt();
+        var choice = await state.deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          state.deferredInstallPrompt = null;
+          hideInstallButtons();
+          closeInstallModal();
+          showToast('AGY Chat added to Home Screen!');
+          return;
+        }
+        return;
+      } catch (e) {
+        openInstallModal();
+        return;
+      }
+    }
+    openInstallModal();
+  }
 
   function loadFontPref() {
     try {
@@ -330,6 +384,7 @@
     { cmd: '/export', desc: 'Download this conversation as Markdown (.md)', local: true },
     { cmd: '/sound', desc: 'Toggle soft audio chime when agent finishes', local: true },
     { cmd: '/font', desc: 'Text size: /font sm|md|lg (or cycles)', local: true },
+    { cmd: '/install', desc: 'Add AGY Chat icon to your phone home screen', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
@@ -526,6 +581,10 @@
         ? fMap[arg]
         : (state.fontSize === 'md' ? 'lg' : (state.fontSize === 'lg' ? 'sm' : 'md'));
       setFontPref(nextSize, false);
+      return true;
+    }
+    if (head === '/install') {
+      triggerInstallApp();
       return true;
     }
     if (head === '/help') {
@@ -3214,7 +3273,9 @@
         return;
       }
       if (ev.key === 'Escape') {
-        if (slashMenu && !slashMenu.hidden) {
+        if (state.installModalOpen) {
+          closeInstallModal();
+        } else if (slashMenu && !slashMenu.hidden) {
           hideSlashMenu();
         } else if (state.statusOpen) {
           state.statusOpen = false;
@@ -3277,6 +3338,39 @@
       }
     }, { passive: true });
 
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    }
+
+    window.addEventListener('beforeinstallprompt', function (ev) {
+      ev.preventDefault();
+      state.deferredInstallPrompt = ev;
+      var nativeBtn = el('agy-chat-install-native-btn');
+      if (nativeBtn && state.installModalOpen) nativeBtn.hidden = false;
+    });
+
+    window.addEventListener('appinstalled', function () {
+      state.deferredInstallPrompt = null;
+      hideInstallButtons();
+      closeInstallModal();
+      showToast('AGY Chat added to Home Screen!');
+    });
+
+    var installBtn = el('agy-chat-install-btn');
+    var ssoInstallBtn = el('agy-chat-sso-install-btn');
+    var installClose = el('agy-chat-install-close');
+    var installNative = el('agy-chat-install-native-btn');
+    var installModal = el('agy-chat-install-modal');
+    if (installBtn) installBtn.addEventListener('click', triggerInstallApp);
+    if (ssoInstallBtn) ssoInstallBtn.addEventListener('click', triggerInstallApp);
+    if (installClose) installClose.addEventListener('click', closeInstallModal);
+    if (installNative) installNative.addEventListener('click', triggerInstallApp);
+    if (installModal) {
+      installModal.addEventListener('click', function (ev) {
+        if (ev.target === installModal) closeInstallModal();
+      });
+    }
+
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         if (state.transcriptTimer) {
@@ -3302,6 +3396,11 @@
     state.soundEnabled = loadSoundPref();
     state.promptHistory = loadPromptHistory();
     setFontPref(loadFontPref(), true);
+    if (isStandaloneApp()) hideInstallButtons();
+    var wantNew = false;
+    try {
+      wantNew = new URLSearchParams(window.location.search).get('new') === '1';
+    } catch (e) {}
     var tBtn = el('agy-chat-tools-toggle');
     if (tBtn) {
       tBtn.classList.toggle('is-hidden-mode', state.hideToolOnly);
@@ -3309,7 +3408,12 @@
     }
     bindChatEvents();
     var initialCid = getUrlCid() || getStoredCid();
-    if (initialCid) state.selectedCid = initialCid;
+    if (wantNew) {
+      state.newConvMode = true;
+      state.newConvWorkspace = 'website';
+    } else if (initialCid) {
+      state.selectedCid = initialCid;
+    }
 
     // Instant 0ms cache paint + 1-RTT parallel boot when a key or cached session exists
     var hasCache = loadConvCache();

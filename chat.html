@@ -8,21 +8,22 @@
   <meta http-equiv="Expires" content="0">
   <title>Antigravity Chat &mdash; Digital Resolve</title>
   <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/chat-icon-192.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="chat.css?v=12">
+  <link rel="stylesheet" href="chat.css?v=13">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
   <link rel="preconnect" href="https://wake-lan.digitalresolve.ca">
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="chat-manifest.webmanifest?v=1">
   <meta name="theme-color" content="#0b0f17">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="AGY Chat">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/chat-icon-180.png">
 </head>
 <body class="agy-chat-body">
   <div id="agy-chat-app" class="agy-chat-app">
@@ -71,6 +72,7 @@
       </div>
 
       <div class="agy-chat-sidebar-foot">
+        <button type="button" id="agy-chat-install-btn" class="agy-chat-install-btn">&#128241; Add App Icon to Phone</button>
         <a href="index.html" class="agy-chat-back-link">&larr; Back to Dashboard</a>
         <span id="agy-chat-rc-instance" class="agy-chat-sidebar-meta">Remote Control: checking...</span>
       </div>
@@ -149,6 +151,7 @@
             <span>Sign In with M365</span>
           </button>
           <a href="index.html" class="agy-chat-sso-return">&larr; Return to Operations Deck</a>
+          <button type="button" id="agy-chat-sso-install-btn" class="agy-chat-install-link">Install AGY Chat on Home Screen</button>
         </div>
       </section>
 
@@ -263,6 +266,39 @@
     </div>
   </div>
 
-  <script src="agy-console.js?v=15" defer></script>
+  <!-- Add to Home Screen / Install Modal -->
+  <div id="agy-chat-install-modal" class="agy-chat-install-modal" hidden role="dialog" aria-modal="true" aria-label="Add AGY Chat to Home Screen">
+    <div class="agy-chat-install-card">
+      <div class="agy-chat-install-head">
+        <img src="icons/chat-icon-192.png" alt="AGY Chat app icon" width="56" height="56" class="agy-chat-install-icon">
+        <div class="agy-chat-install-title-wrap">
+          <h2 class="agy-chat-install-title">Add AGY Chat to Your Phone</h2>
+          <p class="agy-chat-install-sub">Opens full-screen like a native app straight to your chats.</p>
+        </div>
+        <button type="button" id="agy-chat-install-close" class="agy-chat-usage-mini-btn" aria-label="Close install guide">&times;</button>
+      </div>
+      <div class="agy-chat-install-sections">
+        <div class="agy-chat-install-box">
+          <div class="agy-chat-install-platform">iPhone / iPad (Safari)</div>
+          <ol class="agy-chat-install-steps">
+            <li>Tap the <strong>Share</strong> button (square with &uarr; arrow) in Safari.</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong> in the top-right corner.</li>
+          </ol>
+        </div>
+        <div class="agy-chat-install-box">
+          <div class="agy-chat-install-platform">Android (Chrome / Edge)</div>
+          <ol class="agy-chat-install-steps">
+            <li>Tap the <strong>&#8942;</strong> menu button in the browser.</li>
+            <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+            <li>Confirm by tapping <strong>Install</strong>.</li>
+          </ol>
+        </div>
+      </div>
+      <button type="button" id="agy-chat-install-native-btn" class="agy-chat-btn-primary agy-chat-install-native" hidden>Install Now</button>
+    </div>
+  </div>
+
+  <script src="agy-console.js?v=16" defer></script>
 </body>
 </html>

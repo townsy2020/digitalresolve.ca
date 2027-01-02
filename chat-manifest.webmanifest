@@ -1,0 +1,49 @@
+{
+  "id": "/chat.html",
+  "name": "Antigravity Chat — Digital Resolve",
+  "short_name": "AGY Chat",
+  "description": "Mobile-first Antigravity conversation console for Digital Resolve.",
+  "start_url": "/chat.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "icons/chat-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/chat-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/chat-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Conversation",
+      "short_name": "New Chat",
+      "description": "Start a new Antigravity conversation",
+      "url": "/chat.html?new=1",
+      "icons": [{ "src": "icons/chat-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Operations Dashboard",
+      "short_name": "Dashboard",
+      "description": "Open Digital Resolve Homelab Dashboard",
+      "url": "/index.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
