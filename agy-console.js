@@ -8,11 +8,12 @@
   var STORAGE_CONV_CACHE_KEY = 'dr_agy_cache_convs_v1';
   var STORAGE_TX_CACHE_KEY = 'dr_agy_cache_tx_v1';
   var STORAGE_MODEL_KEY = 'dr_agy_model_pref';
-  var TX_CACHE_MAX_CHATS = 6;
+  var TX_CACHE_MAX_CHATS = 8;
+  var DEFAULT_TAIL = 60;
   var UUID_RE = /^[0-9a-fA-F-]{8,64}$/;
-  var POLL_ACTIVE_MS = 1500;
-  var POLL_IDLE_MS = 6000;
-  var CONV_REFRESH_MS = 12000;
+  var POLL_ACTIVE_MS = 850;
+  var POLL_IDLE_MS = 5000;
+  var CONV_REFRESH_MS = 10000;
 
   var state = {
     authenticated: false,
@@ -22,6 +23,7 @@
     conversations: [],
     convRev: '',
     txRevByCid: {},
+    tailByCid: {},
     remoteControl: { daemonRunning: false, instanceName: '', webUrl: RC_FALLBACK_URL },
     jobs: { byId: {}, byCid: {} },
     selectedCid: '',
@@ -31,6 +33,13 @@
     searchQuery: '',
     currentJob: null,
     activeMsgId: '',
+    activeJobCid: '',
+    activeJobIsNew: false,
+    parallelMode: false,
+    trackedJobs: {},
+    trackedTimer: null,
+    readyParallelCid: '',
+    runningJobs: [],
     pendingPrompt: null,
     lastFailedPrompt: null,
     desktopOnline: true,
@@ -477,6 +486,7 @@
     { cmd: '/rename ', desc: 'Nickname current chat: /rename Bedtime Ops (blank resets)', local: true },
     { cmd: '/macro ', desc: 'Save 1-tap prompt: /macro Label | Prompt text', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
+    { cmd: '/parallel ', desc: 'Run prompt immediately in a parallel conversation', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
     { cmd: '/model', desc: 'Switch model: /model fast|balanced|neon|opus|sonnet|deep|auto', local: true },
@@ -538,7 +548,7 @@
     if (!ta) return;
     hideSlashMenu();
     var entry = SLASH_COMMANDS.find(function (c) { return c.cmd === cmd; });
-    if (entry && entry.local && cmd !== '/model' && cmd !== '/rename ' && cmd !== '/macro ') {
+    if (entry && entry.local && cmd !== '/model' && cmd !== '/rename ' && cmd !== '/macro ' && cmd !== '/parallel ') {
       ta.value = cmd;
       sendChatPrompt();
       return;
@@ -597,6 +607,11 @@
     }
     if (head === '/new') {
       enterNewConversationMode(arg === 'home' ? 'home' : 'website');
+      return true;
+    }
+    if (head === '/parallel') {
+      var pRest = text.trim().slice(head.length).trim();
+      launchParallelTurn(pRest);
       return true;
     }
     if (head === '/switch' || head === '/chats') {
@@ -1168,10 +1183,11 @@
       var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       var timer = null;
       var onExtAbort = null;
+      var attemptTimeout = (base === LAN_GATEWAY && i === 0) ? Math.min(timeoutMs || 10000, 1800) : (timeoutMs || 10000);
       if (ctrl) {
         timer = setTimeout(function () {
           try { ctrl.abort(); } catch (e) {}
-        }, timeoutMs || 10000);
+        }, attemptTimeout);
         if (externalSignal) {
           onExtAbort = function () { try { ctrl.abort(); } catch (e) {} };
           if (externalSignal.aborted) onExtAbort();
@@ -1179,7 +1195,7 @@
         }
         fetchOpts.signal = ctrl.signal;
       } else {
-        fetchOpts.signal = makeSignal(timeoutMs || 10000);
+        fetchOpts.signal = makeSignal(attemptTimeout);
       }
       try {
         var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -1538,8 +1554,9 @@
   }
 
   function renderConvCard(conv) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
+    var btn = document.createElement('div');
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('tabindex', '0');
     btn.className = 'agy-chat-conv-item';
     if (!state.newConvMode && conv.conversationId === state.selectedCid) {
       btn.classList.add('is-selected');
@@ -1807,14 +1824,148 @@
     else elEl.textContent = Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
   }
 
+  function probeFastestGateway() {
+    if (state.gatewayBase === LAN_GATEWAY) return;
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 900) : null;
+    var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    fetch(LAN_GATEWAY + '/api/auth/verify', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: getAuthHeaders(),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res || !res.ok) return null;
+      return res.json();
+    }).then(function (data) {
+      if (data && data.status === 'authorized') {
+        var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        state.gatewayBase = LAN_GATEWAY;
+        state.lastRttMs = Math.max(1, Math.round(t1 - t0));
+        updateConnHint();
+      }
+    }).catch(function () {}).then(function () {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function inferSelectedWorkspaceAlias() {
+    var conv = getSelectedConversation();
+    if (conv && conv.workspace) {
+      var low = String(conv.workspace).toLowerCase();
+      if (low.indexOf('website') !== -1) return 'website';
+      return 'home';
+    }
+    return state.newConvWorkspace || 'website';
+  }
+
+  function updateRunningPill() {
+    var pill = el('agy-chat-running-pill');
+    if (!pill) return;
+    var activeSet = {};
+    if (Array.isArray(state.runningJobs)) {
+      state.runningJobs.forEach(function (rj) {
+        if (rj && rj.id) activeSet[rj.id] = true;
+      });
+    }
+    Object.keys(state.trackedJobs).forEach(function (jid) {
+      var tj = state.trackedJobs[jid];
+      if (tj && (tj.status === 'queued' || tj.status === 'running')) activeSet[jid] = true;
+    });
+    var cnt = Object.keys(activeSet).length;
+    if (cnt > 0) {
+      pill.textContent = '\u26A1 ' + cnt;
+      pill.hidden = false;
+      pill.setAttribute('aria-label', cnt + ' parallel run' + (cnt === 1 ? '' : 's') + ' active');
+    } else {
+      pill.hidden = true;
+    }
+  }
+
+  function showParallelReadyBanner(cid, label) {
+    var bar = el('agy-chat-parallel-ready');
+    var txt = el('agy-chat-parallel-ready-text');
+    if (!bar) return;
+    state.readyParallelCid = cid || '';
+    if (txt) txt.textContent = label || 'Parallel reply ready';
+    bar.hidden = false;
+  }
+
+  function scheduleTrackedJobsPoll() {
+    if (state.trackedTimer) {
+      clearTimeout(state.trackedTimer);
+      state.trackedTimer = null;
+    }
+    var pendingIds = Object.keys(state.trackedJobs).filter(function (k) {
+      var t = state.trackedJobs[k];
+      return t && (t.status === 'queued' || t.status === 'running');
+    });
+    if (pendingIds.length === 0 || !state.authenticated || document.hidden) return;
+    state.trackedTimer = setTimeout(async function () {
+      for (var i = 0; i < pendingIds.length; i++) {
+        var jid = pendingIds[i];
+        try {
+          var res = await apiFetch('/api/agy/job-status?id=' + encodeURIComponent(jid), { method: 'GET' }, 7000);
+          var job = (res && res.job) ? res.job : null;
+          if (!job) continue;
+          var st = String(job.status || '').toLowerCase();
+          state.trackedJobs[jid].status = st;
+          if (job.conversationId) state.trackedJobs[jid].conversationId = job.conversationId;
+          if (st === 'done' || st === 'error' || st === 'cancelled' || st === 'locked') {
+            var pLabel = state.trackedJobs[jid].prompt ? state.trackedJobs[jid].prompt.slice(0, 42) : 'Parallel chat';
+            delete state.trackedJobs[jid];
+            fetchConversations(true);
+            if (st === 'done' && job.conversationId) {
+              if (state.soundEnabled) playChime();
+              showParallelReadyBanner(job.conversationId, 'Parallel done: ' + pLabel);
+            } else if (st === 'error') {
+              showToast('Parallel failed: ' + (job.message || pLabel));
+            }
+          }
+        } catch (e) {}
+      }
+      updateRunningPill();
+      scheduleTrackedJobsPoll();
+    }, 1500);
+  }
+
+  function launchParallelTurn(explicitPrompt) {
+    var ta = el('agy-chat-textarea');
+    var draft = typeof explicitPrompt === 'string' && explicitPrompt.trim()
+      ? explicitPrompt.trim()
+      : (ta ? ta.value.trim() : '');
+    var ws = inferSelectedWorkspaceAlias();
+    if (ta && !explicitPrompt && state.selectedCid) {
+      saveDraft(state.selectedCid, '');
+    }
+    enterNewConversationMode(ws);
+    if (draft && ta) {
+      ta.value = draft;
+      autoResizeTextarea(ta);
+      setTimeout(function () { sendChatPrompt(); }, 10);
+      showToast('Running in parallel (' + ws + ')');
+    } else {
+      showToast('Parallel chat ready (' + ws + ')');
+    }
+  }
+
   function renderWorkingIndicator(job) {
     var box = el('agy-chat-working');
     var txt = el('agy-chat-working-text');
+    var parBtn = el('agy-chat-parallel-btn');
     if (!box) return;
     if (state.sending || isJobActive(job)) {
       if (txt) {
-        txt.textContent = (job && job.status === 'queued') ? 'Queued for desktop agent...' : 'Agent is working...';
+        if (job && String(job.status || '').toLowerCase() === 'queued') {
+          txt.textContent = job.message || 'Queued behind active turn...';
+        } else if (job && job.model) {
+          txt.textContent = String(job.model).replace(/^Gemini\s+/i, '') + ' is working...';
+        } else {
+          txt.textContent = 'Agent is working...';
+        }
       }
+      if (parBtn) parBtn.hidden = Boolean(state.newConvMode);
       if (!state.workingStartedMs) {
         var parsedStart = (job && job.startedAt) ? new Date(job.startedAt).getTime() : NaN;
         state.workingStartedMs = Number.isFinite(parsedStart) ? parsedStart : Date.now();
@@ -1966,6 +2117,18 @@
       if (activeFindQ && vt.toLowerCase().indexOf(activeFindQ) === -1) continue;
       if (!vt && vtools.length === 0) continue;
       lastVisibleIdx = vi;
+    }
+
+    var curTail = (state.selectedCid && state.tailByCid[state.selectedCid]) ? state.tailByCid[state.selectedCid] : DEFAULT_TAIL;
+    if (!activeFindQ && state.selectedCid && list.length >= curTail && curTail < 240) {
+      var olderWrap = document.createElement('div');
+      olderWrap.className = 'agy-chat-load-older-wrap';
+      var olderBtn = document.createElement('button');
+      olderBtn.type = 'button';
+      olderBtn.className = 'agy-chat-load-older-btn';
+      olderBtn.textContent = '\u2191 Load older messages';
+      olderWrap.appendChild(olderBtn);
+      box.appendChild(olderWrap);
     }
 
     list.forEach(function (step, stepIdx) {
@@ -2235,15 +2398,16 @@
     }
   }
 
-  function scheduleJobPoll() {
+  function scheduleJobPoll(customDelayMs) {
     if (state.jobTimer) {
       clearTimeout(state.jobTimer);
       state.jobTimer = null;
     }
     if (!state.authenticated || document.hidden || !state.activeMsgId) return;
+    var waitMs = (typeof customDelayMs === 'number' && customDelayMs >= 100) ? customDelayMs : POLL_ACTIVE_MS;
     state.jobTimer = setTimeout(function () {
       pollJobStatus();
-    }, POLL_ACTIVE_MS);
+    }, waitMs);
   }
 
   async function pollJobStatus() {
@@ -2260,12 +2424,21 @@
       }
       state.currentJob = job;
 
-      if (job.conversationId && UUID_RE.test(job.conversationId) && (!state.selectedCid || state.newConvMode || state.selectedCid !== job.conversationId)) {
-        state.newConvMode = false;
-        persistCid(job.conversationId);
-        if (state.pendingPrompt) state.pendingPrompt.cid = job.conversationId;
-        fetchConversations(true);
-        fetchTranscript(true);
+      if (job.conversationId && UUID_RE.test(job.conversationId)) {
+        if (state.activeJobIsNew) {
+          state.activeJobIsNew = false;
+          state.activeJobCid = job.conversationId;
+          state.newConvMode = false;
+          persistCid(job.conversationId);
+          if (state.pendingPrompt) state.pendingPrompt.cid = job.conversationId;
+          fetchConversations(true);
+          fetchTranscript(true);
+        } else if (state.selectedCid && job.conversationId !== state.selectedCid) {
+          // User switched away — never yank selectedCid back to an older job!
+          state.activeMsgId = '';
+          state.activeJobCid = '';
+          return;
+        }
       }
 
       var status = String(job.status || '').toLowerCase();
@@ -2275,6 +2448,8 @@
 
       if (status === 'error') {
         state.activeMsgId = '';
+        state.activeJobCid = '';
+        state.activeJobIsNew = false;
         state.pendingPrompt = null;
         renderWorkingIndicator(null);
         showErrorBar(job.message || 'Antigravity job failed.', true);
@@ -2282,12 +2457,15 @@
         return;
       }
 
-      if (status === 'done' || status === 'locked') {
+      if (status === 'done' || status === 'locked' || status === 'cancelled') {
         state.activeMsgId = '';
+        state.activeJobCid = '';
+        state.activeJobIsNew = false;
         state.pendingPrompt = null;
-        state.lastFailedPrompt = null;
+        if (status !== 'cancelled') state.lastFailedPrompt = null;
         renderWorkingIndicator(null);
         if (status === 'locked') renderLockedBanner(job);
+        if (status === 'cancelled') showToast('Turn stopped');
         fetchTranscript(true);
         fetchConversations(true);
         return;
@@ -2363,9 +2541,13 @@
       if (data && data.jobs) {
         state.jobs = data.jobs;
       }
+      if (data && Array.isArray(data.runningJobs)) {
+        state.runningJobs = data.runningJobs;
+      }
       if (data && typeof data.desktopOnline === 'boolean') {
         state.desktopOnline = data.desktopOnline;
       }
+      updateRunningPill();
       saveConvCache();
       updateWakeBannerUI();
       updateRemoteControlUI();
@@ -2423,8 +2605,9 @@
     state.fetchInFlight = true;
 
     try {
-      var prevRev = (!forceScroll && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
-      var qs = '?cid=' + encodeURIComponent(reqCid) + '&tail=120' + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
+      var curTail = state.tailByCid[reqCid] || DEFAULT_TAIL;
+      var prevRev = (!forceScroll && state.lastSteps && state.lastSteps.length > 0 && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
+      var qs = '?cid=' + encodeURIComponent(reqCid) + '&tail=' + curTail + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
       var data = await apiFetch('/api/agy/transcript' + qs, {
         method: 'GET',
         signal: myCtrl ? myCtrl.signal : undefined
@@ -2436,6 +2619,8 @@
         state.currentJob = data.job || null;
         if (state.currentJob && state.currentJob.id && isJobActive(state.currentJob) && !state.activeMsgId) {
           state.activeMsgId = state.currentJob.id;
+          state.activeJobCid = reqCid;
+          state.activeJobIsNew = false;
           scheduleJobPoll();
         }
       }
@@ -2492,23 +2677,41 @@
     var ta = el('agy-chat-textarea');
     if (ta) saveDraft(state.selectedCid, ta.value);
     var targetHadUnread = Boolean(state.unreadCids[cid]);
+    var cachedSteps = loadTxCache(cid);
+    if (state.jobTimer) {
+      clearTimeout(state.jobTimer);
+      state.jobTimer = null;
+    }
+    state.activeMsgId = '';
+    state.activeJobCid = '';
+    state.activeJobIsNew = false;
     state.newConvMode = false;
     state.currentJob = null;
+    state.lastSteps = (cachedSteps && cachedSteps.length > 0) ? cachedSteps : [];
     state.lastStepsSig = '';
-    delete state.txRevByCid[cid];
+    if (!cachedSteps || cachedSteps.length === 0 || targetHadUnread) {
+      delete state.txRevByCid[cid];
+    }
     delete state.unreadCids[cid];
     if (targetHadUnread) delete state.scrollPosByCid[cid];
     persistCid(cid);
     if (ta) {
       ta.value = loadDraft(cid);
       autoResizeTextarea(ta);
+      updateConnHint();
+    }
+    var targetJob = getJobForCid(cid);
+    if (targetJob && targetJob.id && isJobActive(targetJob)) {
+      state.activeMsgId = targetJob.id;
+      state.activeJobCid = cid;
+      state.activeJobIsNew = false;
+      scheduleJobPoll(300);
     }
     updateSelectedIndicators();
     updateHeaderUI();
-    renderLockedBanner(getJobForCid(cid));
-    renderWorkingIndicator(getJobForCid(cid));
+    renderLockedBanner(targetJob);
+    renderWorkingIndicator(targetJob);
     setDrawerOpen(false);
-    var cachedSteps = loadTxCache(cid);
     if (cachedSteps && cachedSteps.length > 0) {
       state.lastSteps = cachedSteps;
       renderMessages(cachedSteps, true);
@@ -2880,6 +3083,48 @@
       return;
     }
 
+    // First-class Parallel Mode: fire in a new concurrent conversation without leaving current screen!
+    if (state.parallelMode) {
+      var parWs = inferSelectedWorkspaceAlias();
+      var parPayload = {
+        parallel: true,
+        newConversation: true,
+        prompt: text,
+        workspace: parWs,
+        conversationId: state.selectedCid || ''
+      };
+      if (state.modelPref) parPayload.model = state.modelPref;
+      pushPromptHistory(text);
+      state.histIndex = -1;
+      state.histDraftBackup = '';
+      ta.value = '';
+      saveDraft(state.selectedCid, '');
+      autoResizeTextarea(ta);
+      updateConnHint();
+      try {
+        var parRes = await apiFetch('/api/agy/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parPayload)
+        }, 15000);
+        if (!parRes || parRes.status !== 'success') {
+          throw new Error((parRes && parRes.message) || 'Parallel dispatch failed');
+        }
+        var pId = parRes.messageId || '';
+        if (pId) {
+          state.trackedJobs[pId] = { id: pId, prompt: text, status: 'queued', conversationId: parRes.conversationId || '' };
+          updateRunningPill();
+          scheduleTrackedJobsPoll();
+        }
+        showToast('\u26A1 Launched in parallel (' + parWs + ')');
+        setTimeout(function () { fetchConversations(true); }, 600);
+      } catch (parErr) {
+        if (!ta.value) { ta.value = text; autoResizeTextarea(ta); }
+        showErrorBar('Parallel launch failed: ' + (parErr.message || 'Gateway error'), true);
+      }
+      return;
+    }
+
     if (!state.newConvMode && !state.selectedCid) {
       showErrorBar('Select a conversation or tap + New Conversation first.');
       return;
@@ -2928,9 +3173,13 @@
       }
 
       state.activeMsgId = res.messageId || '';
+      state.activeJobIsNew = Boolean(state.newConvMode);
+      state.activeJobCid = state.newConvMode ? '' : state.selectedCid;
       if (state.pendingPrompt) state.pendingPrompt.msgId = state.activeMsgId;
       if (state.newConvMode && res.conversationId && UUID_RE.test(res.conversationId)) {
         state.newConvMode = false;
+        state.activeJobIsNew = false;
+        state.activeJobCid = res.conversationId;
         persistCid(res.conversationId);
         if (state.pendingPrompt) {
           state.pendingPrompt.cid = res.conversationId;
@@ -2938,18 +3187,19 @@
         }
       }
 
-      state.currentJob = {
+      state.currentJob = (res && res.job) ? res.job : {
         id: res.messageId || '',
         conversationId: state.selectedCid,
-        status: 'queued'
+        status: 'queued',
+        model: state.modelPref || ''
       };
       state.sending = false;
       if (sendBtn) sendBtn.disabled = false;
       renderWorkingIndicator(state.currentJob);
       updateHeaderUI();
-      if (state.activeMsgId) scheduleJobPoll();
-      setTimeout(function () { fetchConversations(true); }, 1000);
-      setTimeout(function () { fetchTranscript(true); }, 900);
+      if (state.activeMsgId) scheduleJobPoll(350);
+      setTimeout(function () { fetchConversations(true); }, 550);
+      setTimeout(function () { fetchTranscript(true); }, 300);
     } catch (err) {
       state.sending = false;
       state.pendingPrompt = null;
@@ -2980,6 +3230,15 @@
     // Tap-proof delegated conversation switching (survives background DOM updates!)
     var convList = el('agy-chat-conv-list');
     if (convList) {
+      convList.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        if (ev.target && ev.target.tagName === 'BUTTON') return;
+        var card = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-conv-item') : null;
+        if (!card) return;
+        ev.preventDefault();
+        var cid = card.getAttribute('data-cid') || '';
+        if (cid) selectConversation(cid);
+      });
       convList.addEventListener('click', function (ev) {
         var ren = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-rename-btn') : null;
         if (ren) {
@@ -3386,6 +3645,77 @@
       streamWrap.addEventListener('scroll', updateJumpButton, { passive: true });
     }
 
+    var parallelBtn = el('agy-chat-parallel-btn');
+    if (parallelBtn) {
+      parallelBtn.addEventListener('click', function () {
+        launchParallelTurn('');
+      });
+    }
+
+    var parallelToggle = el('agy-chat-parallel-toggle');
+    if (parallelToggle) {
+      parallelToggle.addEventListener('click', function () {
+        state.parallelMode = !state.parallelMode;
+        parallelToggle.classList.toggle('is-active', state.parallelMode);
+        parallelToggle.setAttribute('aria-pressed', state.parallelMode ? 'true' : 'false');
+        var taEl = el('agy-chat-textarea');
+        if (taEl) {
+          taEl.placeholder = state.parallelMode ? 'Parallel prompt...' : 'Message or /';
+        }
+        showToast(state.parallelMode ? '\u26A1 Parallel mode ON — sends run concurrently' : 'Parallel mode OFF');
+      });
+    }
+
+    var runningPill = el('agy-chat-running-pill');
+    if (runningPill) {
+      runningPill.addEventListener('click', function () { setDrawerOpen(true); });
+    }
+
+    var parReadyOpen = el('agy-chat-parallel-ready-open');
+    var parReadyClose = el('agy-chat-parallel-ready-close');
+    var parReadyBar = el('agy-chat-parallel-ready');
+    if (parReadyOpen && parReadyBar) {
+      parReadyOpen.addEventListener('click', function () {
+        parReadyBar.hidden = true;
+        if (state.readyParallelCid && UUID_RE.test(state.readyParallelCid)) {
+          selectConversation(state.readyParallelCid);
+        }
+      });
+    }
+    if (parReadyClose && parReadyBar) {
+      parReadyClose.addEventListener('click', function () { parReadyBar.hidden = true; });
+    }
+
+    var stopBtn = el('agy-chat-stop-btn');
+    if (stopBtn) {
+      stopBtn.addEventListener('click', async function () {
+        var cidToStop = state.selectedCid || state.activeJobCid || '';
+        var jidToStop = state.activeMsgId || (state.currentJob && state.currentJob.id) || '';
+        if (!cidToStop && !jidToStop) return;
+        stopBtn.disabled = true;
+        stopBtn.textContent = 'Stopping...';
+        try {
+          await apiFetch('/api/agy/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conversationId: cidToStop, jobId: jidToStop })
+          }, 8000);
+          state.activeMsgId = '';
+          state.activeJobCid = '';
+          state.activeJobIsNew = false;
+          state.pendingPrompt = null;
+          renderWorkingIndicator(null);
+          showToast('Stop signal sent');
+          setTimeout(function () { fetchTranscript(true); fetchConversations(true); }, 600);
+        } catch (err) {
+          showErrorBar('Stop failed: ' + (err.message || 'Gateway error'));
+        } finally {
+          stopBtn.disabled = false;
+          stopBtn.textContent = '\u25A0 Stop';
+        }
+      });
+    }
+
     var jumpBtn = el('agy-chat-jump-btn');
     if (jumpBtn && streamWrap) {
       jumpBtn.addEventListener('click', function () {
@@ -3399,6 +3729,17 @@
     var msgBox = el('agy-chat-messages');
     if (msgBox) {
       msgBox.addEventListener('click', function (ev) {
+        var olderBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-load-older-btn') : null;
+        if (olderBtn) {
+          if (state.selectedCid) {
+            state.tailByCid[state.selectedCid] = 220;
+            delete state.txRevByCid[state.selectedCid];
+            olderBtn.textContent = 'Loading...';
+            olderBtn.disabled = true;
+            fetchTranscript(true);
+          }
+          return;
+        }
         var expBtn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-expand-btn') : null;
         if (expBtn) {
           var eBubble = expBtn.closest('.agy-chat-bubble');
@@ -3607,6 +3948,7 @@
           state.jobTimer = null;
         }
       } else if (state.authenticated) {
+        probeFastestGateway();
         fetchConversations(true);
         fetchTranscript(false);
         if (state.activeMsgId) scheduleJobPoll();
@@ -3648,6 +3990,7 @@
     var hasKey = Boolean(getAdminKey());
     if (hasKey || hasCache) {
       state.authenticated = true;
+      probeFastestGateway();
       renderChatAuthState();
       if (hasCache) {
         renderConversationList();
@@ -3677,6 +4020,7 @@
     var ok = await verifySession();
     renderChatAuthState();
     if (!ok) return;
+    probeFastestGateway();
 
     if (state.selectedCid) {
       await Promise.all([fetchConversations(false), fetchTranscript(true), fetchUsage(false)]);

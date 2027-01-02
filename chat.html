@@ -10,7 +10,7 @@
   <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/chat-icon-192.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="chat.css?v=14">
+  <link rel="stylesheet" href="chat.css?v=17">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -49,6 +49,7 @@
             <button type="button" class="agy-chat-ws-chip" data-ws="custom">Custom</button>
           </div>
           <input type="text" id="agy-chat-custom-ws" class="agy-chat-input" placeholder="Custom folder path..." autocomplete="off" spellcheck="false" hidden>
+          <div class="agy-chat-trust-hint">Workspaces are auto-trusted on launch.</div>
           <div class="agy-chat-new-actions">
             <button type="button" id="agy-chat-new-confirm" class="agy-chat-btn-primary">Start</button>
             <button type="button" id="agy-chat-new-cancel" class="agy-chat-btn-ghost">Cancel</button>
@@ -97,6 +98,7 @@
         </div>
 
         <div class="agy-chat-header-right">
+          <button type="button" id="agy-chat-running-pill" class="agy-chat-running-pill" hidden title="Active parallel runs — tap to open drawer" aria-label="Active parallel runs">&#9889; 0</button>
           <button type="button" id="agy-chat-find-toggle" class="agy-chat-icon-btn" title="Find in conversation (/find)" aria-label="Find in conversation">&#128269;</button>
           <button type="button" id="agy-chat-tools-toggle" class="agy-chat-icon-btn agy-chat-tools-toggle" title="Show or hide tool call bubbles" aria-label="Toggle tool calls" aria-pressed="true">&#9881;</button>
           <button type="button" id="agy-chat-refresh-btn" class="agy-chat-icon-btn" title="Refresh conversations and transcript" aria-label="Refresh">&#x21bb;</button>
@@ -122,6 +124,11 @@
       </div>
 
       <div id="agy-chat-toast" class="agy-chat-toast" hidden role="status" aria-live="polite"></div>
+      <div id="agy-chat-parallel-ready" class="agy-chat-parallel-ready" hidden role="status" aria-live="polite">
+        <span id="agy-chat-parallel-ready-text">Parallel reply ready</span>
+        <button type="button" id="agy-chat-parallel-ready-open" class="agy-chat-btn-primary agy-chat-btn-compact">Open</button>
+        <button type="button" id="agy-chat-parallel-ready-close" class="agy-chat-usage-mini-btn" aria-label="Dismiss">&times;</button>
+      </div>
 
       <!-- Standalone M365 SSO Gate -->
       <section id="agy-chat-sso-gate" class="agy-chat-sso-gate" aria-label="Authentication required">
@@ -186,6 +193,8 @@
           <span class="agy-chat-spinner" aria-hidden="true"></span>
           <span id="agy-chat-working-text">Agent is working...</span>
           <span id="agy-chat-working-elapsed" class="agy-chat-working-elapsed"></span>
+          <button type="button" id="agy-chat-parallel-btn" class="agy-chat-parallel-btn" title="Run typed prompt immediately in a parallel conversation (zero queue wait)">&#9889; Parallel</button>
+          <button type="button" id="agy-chat-stop-btn" class="agy-chat-stop-btn" title="Cancel stuck or long-running turn">&#9632; Stop</button>
         </div>
       </main>
 
@@ -259,7 +268,8 @@
           <button type="button" id="agy-chat-save-macro-btn" class="agy-chat-quick-chip agy-chat-quick-add" title="Save current draft as a 1-tap prompt chip (+ or /macro Label | Prompt)">+ Save Draft</button>
         </div>
         <div class="agy-chat-composer-row">
-          <button type="button" id="agy-chat-chips-toggle" class="agy-chat-icon-btn agy-chat-chips-toggle" aria-expanded="false" aria-label="Toggle quick prompts" title="Quick prompts">&#9889;</button>
+          <button type="button" id="agy-chat-chips-toggle" class="agy-chat-icon-btn agy-chat-chips-toggle" aria-expanded="false" aria-label="Toggle quick prompts" title="Quick prompts">&#10022;</button>
+          <button type="button" id="agy-chat-parallel-toggle" class="agy-chat-icon-btn agy-chat-parallel-toggle" aria-pressed="false" aria-label="Toggle parallel mode" title="Parallel mode: send every prompt in a new concurrent chat with zero queue wait">&#9889;</button>
           <button type="button" id="agy-chat-mic-btn" class="agy-chat-icon-btn agy-chat-mic-btn" hidden aria-label="Voice dictation" aria-pressed="false" title="Speak your prompt">&#127908;</button>
           <textarea id="agy-chat-textarea" class="agy-chat-textarea" rows="1" placeholder="Message or /" aria-label="Message prompt"></textarea>
           <button type="button" id="agy-chat-send-btn" class="agy-chat-send-btn" aria-label="Send message">Send</button>
@@ -301,6 +311,6 @@
     </div>
   </div>
 
-  <script src="agy-console.js?v=18" defer></script>
+  <script src="agy-console.js?v=22" defer></script>
 </body>
 </html>
