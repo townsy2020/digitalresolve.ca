@@ -2419,3 +2419,35 @@ div.agy-chat-conv-item {
     font-size: 0.66rem;
   }
 }
+
+/* v23: code line-count badge, working text truncation & mobile composer spacing */
+.agy-chat-code-lines {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #64748b;
+  margin-left: 6px;
+}
+
+#agy-chat-working-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .agy-chat-composer-row {
+    gap: 5px;
+  }
+
+  .agy-chat-composer-row .agy-chat-icon-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    font-size: 0.88rem;
+  }
+
+  .agy-chat-send-btn {
+    padding: 0 13px;
+  }
+}

@@ -1077,10 +1077,12 @@
           }
         }
         code = code.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+        var lineCount = code ? code.split(/\r?\n/).length : 0;
         var langBadge = lang ? '<span class="agy-chat-code-lang">' + escapeHtml(lang) + '</span>' : '';
+        var linesBadge = lineCount >= 4 ? '<span class="agy-chat-code-lines">' + lineCount + ' lines</span>' : '';
         var wrapBtn = '<button type="button" class="agy-chat-wrap-btn" aria-pressed="false" aria-label="Toggle line wrap">Wrap</button>';
         var copyBtn = '<button type="button" class="agy-chat-copy-btn" aria-label="Copy code">Copy</button>';
-        html.push('<pre class="agy-chat-code-block"><div class="agy-chat-code-head">' + langBadge + '<span class="agy-chat-code-actions">' + wrapBtn + copyBtn + '</span></div><code>' + highlightCodeSafe(escapeHtml(code)) + '</code></pre>');
+        html.push('<pre class="agy-chat-code-block"><div class="agy-chat-code-head">' + langBadge + linesBadge + '<span class="agy-chat-code-actions">' + wrapBtn + copyBtn + '</span></div><code>' + highlightCodeSafe(escapeHtml(code)) + '</code></pre>');
       } else {
         html.push(renderTextBlock(part));
       }
@@ -1687,7 +1689,8 @@
     }
     bar.hidden = false;
     var sig = active.map(function (c) {
-      return c.conversationId + '|' + getConvDisplayTitle(c) + '|' + (c.busy ? '1' : '0');
+      var cBusy = Boolean(c.busy || isJobActive(getJobForCid(c.conversationId)));
+      return c.conversationId + '|' + getConvDisplayTitle(c) + '|' + (cBusy ? '1' : '0');
     }).join(';;');
     if (sig === state.lastQuickbarSig && bar.childNodes.length === active.length) {
       updateSelectedIndicators();
@@ -1950,20 +1953,41 @@
     }
   }
 
+  function getLatestActiveToolLabel() {
+    var steps = Array.isArray(state.lastSteps) ? state.lastSteps : [];
+    for (var i = steps.length - 1; i >= Math.max(0, steps.length - 5); i--) {
+      var st = steps[i];
+      if (!st) continue;
+      var src = String(st.source || '').toUpperCase();
+      if (src === 'USER') break;
+      var tools = Array.isArray(st.toolCalls) ? st.toolCalls : [];
+      if (tools.length > 0) {
+        var lastTc = tools[tools.length - 1] || {};
+        var lbl = String(lastTc.summary || lastTc.name || '').trim();
+        if (lbl) return lbl.length > 42 ? (lbl.slice(0, 39) + '...') : lbl;
+      }
+    }
+    return '';
+  }
+
   function renderWorkingIndicator(job) {
     var box = el('agy-chat-working');
     var txt = el('agy-chat-working-text');
     var parBtn = el('agy-chat-parallel-btn');
+    var taEl = el('agy-chat-textarea');
     if (!box) return;
     if (state.sending || isJobActive(job)) {
       if (txt) {
+        var activeTool = getLatestActiveToolLabel();
         if (job && String(job.status || '').toLowerCase() === 'queued') {
           txt.textContent = job.message || 'Queued behind active turn...';
-        } else if (job && job.model) {
-          txt.textContent = String(job.model).replace(/^Gemini\s+/i, '') + ' is working...';
         } else {
-          txt.textContent = 'Agent is working...';
+          var whoModel = (job && job.model) ? String(job.model).replace(/^Gemini\s+/i, '') : 'Agent';
+          txt.textContent = activeTool ? (whoModel + ' \u00B7 ' + activeTool) : (whoModel + ' is working...');
         }
+      }
+      if (taEl && !state.parallelMode) {
+        taEl.placeholder = 'Queue or \u26A1...';
       }
       if (parBtn) parBtn.hidden = Boolean(state.newConvMode);
       if (!state.workingStartedMs) {
@@ -1980,6 +2004,9 @@
       if (state.workingElapsedTimer) {
         clearInterval(state.workingElapsedTimer);
         state.workingElapsedTimer = null;
+      }
+      if (taEl) {
+        taEl.placeholder = state.parallelMode ? 'Parallel prompt...' : 'Message or /';
       }
       updateElapsedText();
       box.hidden = true;
@@ -3872,6 +3899,7 @@
 
     var touchStartX = 0;
     var touchStartY = 0;
+    var touchAtTop = false;
     var touchEligible = false;
     document.addEventListener('touchstart', function (ev) {
       if (!ev.touches || ev.touches.length !== 1 || window.innerWidth > 860) {
@@ -3885,6 +3913,8 @@
       }
       touchStartX = ev.touches[0].clientX;
       touchStartY = ev.touches[0].clientY;
+      var swEl = el('agy-chat-stream-wrap');
+      touchAtTop = Boolean(swEl && swEl.scrollTop <= 2 && target && target.closest && target.closest('#agy-chat-stream-wrap'));
       touchEligible = true;
     }, { passive: true });
     document.addEventListener('touchend', function (ev) {
@@ -3892,9 +3922,19 @@
       touchEligible = false;
       var dx = ev.changedTouches[0].clientX - touchStartX;
       var dy = ev.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dy) > 48) return;
       var sidebar = el('agy-chat-sidebar');
       var isOpen = Boolean(sidebar && sidebar.classList.contains('is-open'));
+      if (!isOpen && touchAtTop && state.authenticated && dy > 88 && Math.abs(dx) < 44) {
+        haptic(10);
+        showToast('Refreshing...');
+        state.convRev = '';
+        if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
+        fetchConversations(false);
+        fetchUsage(false);
+        if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
+        return;
+      }
+      if (Math.abs(dy) > 48) return;
       if (!isOpen && touchStartX < 36 && dx > 64) {
         haptic(8);
         setDrawerOpen(true);
