@@ -66,11 +66,31 @@
     toastTimer: null,
     speechRec: null,
     listening: false,
+    lastSeenByCid: {},
+    unreadCids: {},
     authCheckError: ''
   };
 
   var STORAGE_HIDE_TOOLS_KEY = 'dr_agy_hide_tools';
   var STORAGE_PINS_KEY = 'dr_agy_pinned_cids';
+  var STORAGE_DRAFTS_KEY = 'dr_agy_drafts_v1';
+
+  function saveDraft(cid, text) {
+    var key = state.newConvMode ? '__new__' : (cid || '');
+    if (!key) return;
+    var map = readJsonStorage(STORAGE_DRAFTS_KEY) || {};
+    var val = typeof text === 'string' ? text : '';
+    if (val) map[key] = val;
+    else delete map[key];
+    writeJsonStorage(STORAGE_DRAFTS_KEY, map);
+  }
+
+  function loadDraft(cid) {
+    var key = state.newConvMode ? '__new__' : (cid || '');
+    if (!key) return '';
+    var map = readJsonStorage(STORAGE_DRAFTS_KEY) || {};
+    return (typeof map[key] === 'string') ? map[key] : '';
+  }
 
   function showToast(msg) {
     var t = el('agy-chat-toast');
@@ -1088,6 +1108,7 @@
       var pCid = pill.getAttribute('data-cid') || '';
       var sel = !state.newConvMode && pCid === state.selectedCid;
       pill.classList.toggle('is-selected', sel);
+      pill.classList.toggle('has-unread', Boolean(pCid && state.unreadCids[pCid] && !sel));
       pill.setAttribute('aria-selected', sel ? 'true' : 'false');
     });
   }
@@ -1604,6 +1625,17 @@
       }
       if (data && data.rev) state.convRev = data.rev;
       if (data && Array.isArray(data.conversations)) {
+        var hadSeen = Object.keys(state.lastSeenByCid).length > 0;
+        data.conversations.forEach(function (c) {
+          var cId = c && c.conversationId;
+          var act = c && c.lastActivityUtc ? String(c.lastActivityUtc) : '';
+          if (!cId || !act) return;
+          var prev = state.lastSeenByCid[cId];
+          if (hadSeen && prev && act > prev && cId !== state.selectedCid) {
+            state.unreadCids[cId] = true;
+          }
+          state.lastSeenByCid[cId] = act;
+        });
         state.conversations = data.conversations;
       }
       if (data && data.remoteControl) {
@@ -1731,11 +1763,18 @@
       setDrawerOpen(false);
       return;
     }
+    var ta = el('agy-chat-textarea');
+    if (ta) saveDraft(state.selectedCid, ta.value);
     state.newConvMode = false;
     state.currentJob = null;
     state.lastStepsSig = '';
     delete state.txRevByCid[cid];
+    delete state.unreadCids[cid];
     persistCid(cid);
+    if (ta) {
+      ta.value = loadDraft(cid);
+      autoResizeTextarea(ta);
+    }
     updateSelectedIndicators();
     updateHeaderUI();
     renderLockedBanner(getJobForCid(cid));
@@ -1939,6 +1978,7 @@
     // Intercept local slash commands immediately (instant, zero tokens burned)
     if (handleLocalSlashCommand(text)) {
       ta.value = '';
+      saveDraft(state.selectedCid, '');
       autoResizeTextarea(ta);
       return;
     }
@@ -1968,6 +2008,7 @@
     }
 
     ta.value = '';
+    saveDraft(state.selectedCid, '');
     autoResizeTextarea(ta);
 
     renderMessages(state.lastSteps || [], true);
@@ -2132,6 +2173,7 @@
       ta.addEventListener('input', function () {
         autoResizeTextarea(ta);
         renderSlashMenu(ta.value);
+        saveDraft(state.selectedCid, ta.value);
       });
       ta.addEventListener('keydown', function (ev) {
         if (slashMenu && !slashMenu.hidden && state.slashMatches.length > 0) {
@@ -2210,6 +2252,25 @@
     if (toolsToggle) {
       toolsToggle.addEventListener('click', function () {
         setHideToolsPref(!state.hideToolOnly);
+      });
+    }
+
+    var findToggle = el('agy-chat-find-toggle');
+    if (findToggle) {
+      findToggle.addEventListener('click', function () {
+        var fb = el('agy-chat-findbar');
+        var fi = el('agy-chat-find-input');
+        if (!fb) return;
+        var nextHidden = !fb.hidden;
+        fb.hidden = nextHidden;
+        findToggle.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+        if (!nextHidden && fi) fi.focus();
+        else if (nextHidden) {
+          if (fi) fi.value = '';
+          state.inChatQuery = '';
+          state.lastStepsSig = '';
+          renderMessages(state.lastSteps || [], false);
+        }
       });
     }
 
@@ -2338,6 +2399,7 @@
           if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
             navigator.clipboard.writeText(text).then(function () {
               btn.textContent = 'Copied';
+              showToast('Code copied');
               setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
             }).catch(function () {});
           }
@@ -2352,12 +2414,43 @@
           if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
             navigator.clipboard.writeText(mText).then(function () {
               mBtn.textContent = 'Copied';
+              showToast('Message copied');
               setTimeout(function () { mBtn.textContent = 'Copy'; }, 1600);
             }).catch(function () {});
           }
         }
       });
     }
+
+    document.addEventListener('keydown', function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setDrawerOpen(true);
+        var s = el('agy-chat-search');
+        if (s) setTimeout(function () { s.focus(); }, 60);
+        return;
+      }
+      if (ev.key === 'Escape') {
+        if (slashMenu && !slashMenu.hidden) {
+          hideSlashMenu();
+        } else if (state.usageOpen) {
+          state.usageOpen = false;
+          renderUsagePanel('');
+        } else {
+          var fb = el('agy-chat-findbar');
+          if (fb && !fb.hidden) {
+            fb.hidden = true;
+            var fi = el('agy-chat-find-input');
+            if (fi) fi.value = '';
+            state.inChatQuery = '';
+            state.lastStepsSig = '';
+            renderMessages(state.lastSteps || [], false);
+          } else {
+            setDrawerOpen(false);
+          }
+        }
+      }
+    });
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
