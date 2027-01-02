@@ -59,12 +59,96 @@
     usageInFlight: false,
     slashMatches: [],
     slashIndex: 0,
+    hideToolOnly: false,
+    inChatQuery: '',
+    pinnedCids: [],
+    toastTimer: null,
+    speechRec: null,
+    listening: false,
     authCheckError: ''
   };
+
+  var STORAGE_HIDE_TOOLS_KEY = 'dr_agy_hide_tools';
+  var STORAGE_PINS_KEY = 'dr_agy_pinned_cids';
+
+  function showToast(msg) {
+    var t = el('agy-chat-toast');
+    if (!t || !msg) return;
+    t.textContent = msg;
+    t.hidden = false;
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { t.hidden = true; }, 2200);
+  }
+
+  function loadPinnedCids() {
+    var arr = readJsonStorage(STORAGE_PINS_KEY);
+    return Array.isArray(arr) ? arr.filter(function (c) { return UUID_RE.test(String(c)); }) : [];
+  }
+
+  function togglePinCid(cid) {
+    if (!UUID_RE.test(String(cid || ''))) return;
+    var idx = state.pinnedCids.indexOf(cid);
+    if (idx === -1) {
+      state.pinnedCids.unshift(cid);
+      showToast('Conversation pinned');
+    } else {
+      state.pinnedCids.splice(idx, 1);
+      showToast('Conversation unpinned');
+    }
+    writeJsonStorage(STORAGE_PINS_KEY, state.pinnedCids);
+    state.lastConvListSig = '';
+    state.lastQuickbarSig = '';
+    renderConversationList(true);
+  }
+
+  function loadHideToolsPref() {
+    try { return localStorage.getItem(STORAGE_HIDE_TOOLS_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function setHideToolsPref(val) {
+    state.hideToolOnly = Boolean(val);
+    try { localStorage.setItem(STORAGE_HIDE_TOOLS_KEY, state.hideToolOnly ? '1' : '0'); } catch (e) {}
+    var btn = el('agy-chat-tools-toggle');
+    if (btn) {
+      btn.classList.toggle('is-hidden-mode', state.hideToolOnly);
+      btn.setAttribute('aria-pressed', state.hideToolOnly ? 'false' : 'true');
+      btn.title = state.hideToolOnly ? 'Tool bubbles hidden (tap to show)' : 'Hide tool-only bubbles for cleaner reading';
+    }
+    state.lastStepsSig = '';
+    renderMessages(state.lastSteps || [], false);
+    showToast(state.hideToolOnly ? 'Clean reading mode (tools hidden)' : 'Showing all tool calls');
+  }
+
+  function copyLastAgentReply() {
+    var steps = Array.isArray(state.lastSteps) ? state.lastSteps : [];
+    for (var i = steps.length - 1; i >= 0; i--) {
+      var st = steps[i];
+      if (!st) continue;
+      var src = String(st.source || '').toUpperCase();
+      var type = String(st.type || '').toUpperCase();
+      var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
+      var txt = String(st.text || '').trim();
+      if (!isUser && txt) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(txt).then(function () {
+            showToast('Copied last reply');
+          }).catch(function () { showToast('Copy blocked by browser'); });
+        } else {
+          showToast('Clipboard unavailable');
+        }
+        return;
+      }
+    }
+    showToast('No reply to copy yet');
+  }
 
   var SLASH_COMMANDS = [
     { cmd: '/usage', desc: 'Show live Gemini / Claude quota & tokens (instant)', local: true },
     { cmd: '/quota', desc: 'Alias for /usage', local: true },
+    { cmd: '/tools', desc: 'Toggle tool-only bubbles for clean reading', local: true },
+    { cmd: '/find', desc: 'Search inside this conversation', local: true },
+    { cmd: '/pin', desc: 'Pin or unpin current conversation', local: true },
+    { cmd: '/copy', desc: 'Copy latest Antigravity reply', local: true },
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
@@ -146,6 +230,32 @@
       fetchUsage(true);
       return true;
     }
+    if (head === '/tools') {
+      setHideToolsPref(!state.hideToolOnly);
+      return true;
+    }
+    if (head === '/find') {
+      var fb = el('agy-chat-findbar');
+      var fi = el('agy-chat-find-input');
+      var rest = text.trim().slice(head.length).trim();
+      if (fb) fb.hidden = false;
+      if (fi) {
+        fi.value = rest;
+        fi.focus();
+      }
+      state.inChatQuery = rest;
+      state.lastStepsSig = '';
+      renderMessages(state.lastSteps || [], false);
+      return true;
+    }
+    if (head === '/pin') {
+      if (state.selectedCid) togglePinCid(state.selectedCid);
+      return true;
+    }
+    if (head === '/copy') {
+      copyLastAgentReply();
+      return true;
+    }
     if (head === '/new') {
       enterNewConversationMode(arg === 'home' ? 'home' : 'website');
       return true;
@@ -180,9 +290,10 @@
         saveModelPref(modelMap[arg]);
         var mSel = el('agy-chat-model-select');
         if (mSel) mSel.value = modelMap[arg];
-        showErrorBar('Model switched to ' + (modelMap[arg] || 'Auto (Default)') + '.');
+        showErrorBar('');
+        showToast('Model: ' + (modelMap[arg] || 'Auto (Default)'));
       } else {
-        showErrorBar('Usage: /model fast | balanced | deep | auto');
+        showToast('Usage: /model fast | balanced | deep | auto');
       }
       return true;
     }
@@ -342,6 +453,11 @@
 
     text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     text = text.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+
+    // Clean markdown file:/// links into readable filename pills instead of broken mobile links
+    text = text.replace(/\[([^\]]+)\]\(file:\/\/\/[^\s)]+\)/gi, function (_, label) {
+      return '<span class="agy-chat-file-pill">' + label + '</span>';
+    });
 
     text = text.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gi, function (_, label, url) {
       var safe = sanitizeHttpsUrl(url.replace(/&amp;/g, '&'));
@@ -929,8 +1045,17 @@
     var age = document.createElement('span');
     age.className = 'agy-chat-conv-time';
     age.textContent = getRelativeTime(conv.lastActivityUtc);
+    var pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    var isPinned = state.pinnedCids.indexOf(conv.conversationId) !== -1;
+    pinBtn.className = 'agy-chat-pin-btn' + (isPinned ? ' is-pinned' : '');
+    pinBtn.setAttribute('data-pin-cid', conv.conversationId);
+    pinBtn.setAttribute('aria-label', isPinned ? 'Unpin conversation' : 'Pin conversation');
+    pinBtn.title = isPinned ? 'Unpin' : 'Pin to top';
+    pinBtn.textContent = isPinned ? '\u2605' : '\u2606';
     top.appendChild(name);
     top.appendChild(age);
+    top.appendChild(pinBtn);
 
     var meta = document.createElement('div');
     meta.className = 'agy-chat-conv-meta';
@@ -973,7 +1098,12 @@
       bar.hidden = true;
       return;
     }
-    var active = state.conversations.filter(function (c) { return Boolean(c.isActive); });
+    var active = state.conversations.filter(function (c) { return Boolean(c.isActive) || state.pinnedCids.indexOf(c.conversationId) !== -1; });
+    active.sort(function (a, b) {
+      var ap = state.pinnedCids.indexOf(a.conversationId) !== -1 ? 1 : 0;
+      var bp = state.pinnedCids.indexOf(b.conversationId) !== -1 ? 1 : 0;
+      return bp - ap;
+    });
     if (active.length === 0) {
       active = state.conversations.slice(0, 6);
     }
@@ -1191,7 +1321,7 @@
       }
     }
 
-    var sig = state.selectedCid + '|' + list.length + '|' + (pendingApplies ? ('P:' + (pending.msgId || pending.text.length)) : 'NP') + '|' + (list.length ? JSON.stringify(list[list.length - 1]) : '');
+    var sig = state.selectedCid + '|' + (state.hideToolOnly ? 'HT' : 'ST') + '|' + state.inChatQuery + '|' + list.length + '|' + (pendingApplies ? ('P:' + (pending.msgId || pending.text.length)) : 'NP') + '|' + (list.length ? JSON.stringify(list[list.length - 1]) : '');
     if (!forceScroll && sig === state.lastStepsSig) return;
 
     var wrap = el('agy-chat-stream-wrap');
@@ -1213,6 +1343,11 @@
       var tools = Array.isArray(step.toolCalls) ? step.toolCalls : [];
 
       if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(text) && tools.length === 0) return;
+      if (state.hideToolOnly && !text && tools.length > 0) return;
+      if (state.inChatQuery) {
+        var fq = state.inChatQuery.trim().toLowerCase();
+        if (fq && text.toLowerCase().indexOf(fq) === -1) return;
+      }
       if (!text && tools.length === 0) return;
 
       var row = document.createElement('div');
@@ -1634,7 +1769,9 @@
   function autoResizeTextarea(ta) {
     if (!ta) return;
     ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+    var nextH = Math.min(ta.scrollHeight, 160);
+    ta.style.height = nextH + 'px';
+    ta.style.overflowY = ta.scrollHeight > 160 ? 'auto' : 'hidden';
   }
 
   function formatTokCompact(n) {
@@ -1888,6 +2025,13 @@
     var convList = el('agy-chat-conv-list');
     if (convList) {
       convList.addEventListener('click', function (ev) {
+        var pin = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-pin-btn') : null;
+        if (pin) {
+          ev.stopPropagation();
+          var pCid = pin.getAttribute('data-pin-cid') || '';
+          if (pCid) togglePinCid(pCid);
+          return;
+        }
         var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-conv-item') : null;
         if (!btn) return;
         var cid = btn.getAttribute('data-cid') || '';
@@ -2050,6 +2194,81 @@
       });
     });
 
+    var toolsToggle = el('agy-chat-tools-toggle');
+    if (toolsToggle) {
+      toolsToggle.addEventListener('click', function () {
+        setHideToolsPref(!state.hideToolOnly);
+      });
+    }
+
+    var findInput = el('agy-chat-find-input');
+    var findClear = el('agy-chat-find-clear');
+    if (findInput) {
+      findInput.addEventListener('input', function () {
+        state.inChatQuery = findInput.value || '';
+        state.lastStepsSig = '';
+        renderMessages(state.lastSteps || [], false);
+      });
+    }
+    if (findClear) {
+      findClear.addEventListener('click', function () {
+        var fb = el('agy-chat-findbar');
+        if (fb) fb.hidden = true;
+        if (findInput) findInput.value = '';
+        state.inChatQuery = '';
+        state.lastStepsSig = '';
+        renderMessages(state.lastSteps || [], true);
+      });
+    }
+
+    // Native browser voice dictation (iOS Safari / Android Chrome / Edge)
+    var micBtn = el('agy-chat-mic-btn');
+    var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (micBtn && SpeechRec) {
+      micBtn.hidden = false;
+      micBtn.addEventListener('click', function () {
+        if (state.listening && state.speechRec) {
+          try { state.speechRec.stop(); } catch (e) {}
+          return;
+        }
+        try {
+          var rec = new SpeechRec();
+          rec.lang = 'en-US';
+          rec.interimResults = true;
+          rec.continuous = false;
+          var baseText = ta ? ta.value.trim() : '';
+          rec.onstart = function () {
+            state.listening = true;
+            micBtn.classList.add('is-listening');
+            micBtn.setAttribute('aria-pressed', 'true');
+            showToast('Listening...');
+          };
+          rec.onresult = function (ev) {
+            var transcript = '';
+            for (var ri = 0; ri < ev.results.length; ri++) {
+              transcript += ev.results[ri][0].transcript;
+            }
+            if (ta) {
+              ta.value = baseText ? (baseText + ' ' + transcript.trim()) : transcript.trim();
+              autoResizeTextarea(ta);
+            }
+          };
+          rec.onerror = function () {
+            showToast('Voice input unavailable');
+          };
+          rec.onend = function () {
+            state.listening = false;
+            micBtn.classList.remove('is-listening');
+            micBtn.setAttribute('aria-pressed', 'false');
+          };
+          state.speechRec = rec;
+          rec.start();
+        } catch (e) {
+          showToast('Voice input unavailable');
+        }
+      });
+    }
+
     var refreshBtn = el('agy-chat-refresh-btn');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', function () {
@@ -2148,6 +2367,13 @@
 
   async function initChatPage() {
     state.modelPref = loadModelPref();
+    state.pinnedCids = loadPinnedCids();
+    state.hideToolOnly = loadHideToolsPref();
+    var tBtn = el('agy-chat-tools-toggle');
+    if (tBtn) {
+      tBtn.classList.toggle('is-hidden-mode', state.hideToolOnly);
+      tBtn.setAttribute('aria-pressed', state.hideToolOnly ? 'false' : 'true');
+    }
     bindChatEvents();
     var initialCid = getUrlCid() || getStoredCid();
     if (initialCid) state.selectedCid = initialCid;
