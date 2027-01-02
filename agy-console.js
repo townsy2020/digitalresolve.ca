@@ -43,13 +43,30 @@
     convTimer: null,
     lastSteps: [],
     lastStepsSig: '',
+    lastConvListSig: '',
+    lastQuickbarSig: '',
+    txAbortCtrl: null,
+    txReqSeq: 0,
+    txReqCid: '',
     fetchInFlight: false,
     jobInFlight: false,
     convInFlight: false,
     modalBound: false,
     modalConvLoaded: false,
+    modalRefreshWrapped: false,
     authCheckError: ''
   };
+
+  function clearCaches() {
+    try {
+      localStorage.removeItem(STORAGE_CONV_CACHE_KEY);
+      localStorage.removeItem(STORAGE_TX_CACHE_KEY);
+    } catch (e) {}
+    state.convRev = '';
+    state.txRevByCid = {};
+    state.lastConvListSig = '';
+    state.lastQuickbarSig = '';
+  }
 
   function readJsonStorage(key) {
     try {
@@ -337,7 +354,12 @@
     return err.name === 'TypeError' || err.name === 'AbortError' || err.name === 'TimeoutError' || /Failed to fetch|NetworkError|timed out/i.test(msg);
   }
 
+  function isAbortError(err) {
+    return Boolean(err && (err.name === 'AbortError' || /The operation was aborted|aborted/i.test(String(err.message || ''))));
+  }
+
   async function apiFetch(path, options, timeoutMs) {
+    var externalSignal = (options && options.signal) ? options.signal : null;
     var opts = Object.assign({
       credentials: 'include',
       headers: getAuthHeaders()
@@ -345,16 +367,36 @@
     if (options && options.headers) {
       opts.headers = getAuthHeaders(options.headers);
     }
-    opts.signal = makeSignal(timeoutMs || 10000);
+    delete opts.signal;
 
     var bases = state.gatewayBase === LAN_GATEWAY ? [LAN_GATEWAY, GATEWAY] : [GATEWAY, LAN_GATEWAY];
     var lastErr = null;
     for (var i = 0; i < bases.length; i++) {
+      if (externalSignal && externalSignal.aborted) {
+        var abErr = new Error('Request aborted');
+        abErr.name = 'AbortError';
+        throw abErr;
+      }
       var base = bases[i];
       var fetchOpts = Object.assign({}, opts);
       if (base === LAN_GATEWAY && !getAdminKey()) {
-        // Prefer WAN gateway with cookies; LAN fallback is useful when admin key or local CORS applies.
         fetchOpts.credentials = 'include';
+      }
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = null;
+      var onExtAbort = null;
+      if (ctrl) {
+        timer = setTimeout(function () {
+          try { ctrl.abort(); } catch (e) {}
+        }, timeoutMs || 10000);
+        if (externalSignal) {
+          onExtAbort = function () { try { ctrl.abort(); } catch (e) {} };
+          if (externalSignal.aborted) onExtAbort();
+          else externalSignal.addEventListener('abort', onExtAbort, { once: true });
+        }
+        fetchOpts.signal = ctrl.signal;
+      } else {
+        fetchOpts.signal = makeSignal(timeoutMs || 10000);
       }
       try {
         var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -367,11 +409,19 @@
         return data;
       } catch (err) {
         lastErr = err;
+        if (externalSignal && externalSignal.aborted) {
+          throw err;
+        }
         if (isAuthFailure(err) || (err && err.status >= 400 && err.status < 500)) {
           throw err;
         }
         if (!isNetworkFailure(err)) {
           throw err;
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (externalSignal && onExtAbort) {
+          try { externalSignal.removeEventListener('abort', onExtAbort); } catch (e) {}
         }
       }
     }
@@ -467,6 +517,7 @@
   }
 
   function triggerSsoLock() {
+    clearCaches();
     if (typeof window.lockSSO === 'function') {
       window.lockSSO();
       return;
@@ -474,6 +525,10 @@
     try { sessionStorage.removeItem('dr_admin_key'); } catch (e) {}
     state.authenticated = false;
     state.authEmail = '';
+    if (state.txAbortCtrl) {
+      try { state.txAbortCtrl.abort(); } catch (e) {}
+      state.txAbortCtrl = null;
+    }
     stopPolling();
     renderChatAuthState();
   }
@@ -747,15 +802,73 @@
 
     btn.appendChild(dot);
     btn.appendChild(body);
-
-    btn.addEventListener('click', function () {
-      selectConversation(conv.conversationId);
-      setDrawerOpen(false);
-    });
     return btn;
   }
 
-  function renderConversationList() {
+  function updateSelectedIndicators() {
+    document.querySelectorAll('.agy-chat-conv-item').forEach(function (item) {
+      var itemCid = item.getAttribute('data-cid') || '';
+      item.classList.toggle('is-selected', !state.newConvMode && itemCid === state.selectedCid);
+    });
+    document.querySelectorAll('.agy-chat-qpill').forEach(function (pill) {
+      var pCid = pill.getAttribute('data-cid') || '';
+      var sel = !state.newConvMode && pCid === state.selectedCid;
+      pill.classList.toggle('is-selected', sel);
+      pill.setAttribute('aria-selected', sel ? 'true' : 'false');
+    });
+  }
+
+  function renderQuickSwitchBar() {
+    var bar = el('agy-chat-quickbar');
+    if (!bar) return;
+    if (!state.authenticated) {
+      bar.hidden = true;
+      return;
+    }
+    var active = state.conversations.filter(function (c) { return Boolean(c.isActive); });
+    if (active.length === 0) {
+      active = state.conversations.slice(0, 6);
+    }
+    if (active.length <= 1) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    var sig = active.map(function (c) {
+      return c.conversationId + '|' + (c.title || '') + '|' + (c.busy ? '1' : '0');
+    }).join(';;');
+    if (sig === state.lastQuickbarSig && bar.childNodes.length === active.length) {
+      updateSelectedIndicators();
+      return;
+    }
+    state.lastQuickbarSig = sig;
+    bar.innerHTML = '';
+    active.forEach(function (c) {
+      var pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'agy-chat-qpill' + (!state.newConvMode && c.conversationId === state.selectedCid ? ' is-selected' : '');
+      pill.setAttribute('data-cid', c.conversationId);
+      pill.setAttribute('role', 'tab');
+      pill.setAttribute('aria-selected', (!state.newConvMode && c.conversationId === state.selectedCid) ? 'true' : 'false');
+      pill.title = c.title || c.shortId || c.conversationId;
+
+      var dot = document.createElement('span');
+      var job = getJobForCid(c.conversationId);
+      dot.className = (c.busy || isJobActive(job)) ? 'agy-chat-spinner' : 'agy-chat-qpill-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      var lbl = document.createElement('span');
+      lbl.className = 'agy-chat-qpill-label';
+      var rawTitle = c.title || ('Session ' + (c.shortId || c.conversationId.slice(0, 8)));
+      lbl.textContent = rawTitle.replace(/^Antigravity Session \(/, '').replace(/\)$/, '');
+
+      pill.appendChild(dot);
+      pill.appendChild(lbl);
+      bar.appendChild(pill);
+    });
+  }
+
+  function renderConversationList(forceRebuild) {
     var activeBox = el('agy-chat-active-group');
     var recentBox = el('agy-chat-recent-group');
     if (!activeBox || !recentBox) return;
@@ -768,6 +881,19 @@
         String(c.workspace || '').toLowerCase().indexOf(q) !== -1 ||
         String(c.lastMessagePreview || '').toLowerCase().indexOf(q) !== -1;
     });
+
+    var listSig = q + '||' + filtered.map(function (c) {
+      var job = getJobForCid(c.conversationId);
+      var running = (c.busy || isJobActive(job)) ? '1' : '0';
+      return c.conversationId + '|' + (c.isActive ? '1' : '0') + '|' + running + '|' + (c.title || '') + '|' + (c.lastMessagePreview || '') + '|' + (c.lastActivityUtc || '');
+    }).join(';;');
+
+    if (!forceRebuild && listSig === state.lastConvListSig) {
+      updateSelectedIndicators();
+      renderQuickSwitchBar();
+      return;
+    }
+    state.lastConvListSig = listSig;
 
     var active = filtered.filter(function (c) { return Boolean(c.isActive); });
     var recent = filtered.filter(function (c) { return !c.isActive; });
@@ -792,6 +918,7 @@
     } else {
       recent.forEach(function (c) { recentBox.appendChild(renderConvCard(c)); });
     }
+    renderQuickSwitchBar();
   }
 
   function renderLockedBanner(job) {
@@ -1053,11 +1180,13 @@
     var gate = el('agy-chat-sso-gate');
     var stream = el('agy-chat-stream-wrap');
     var composer = el('agy-chat-composer');
+    var quickbar = el('agy-chat-quickbar');
     var note = el('agy-chat-sso-note');
 
     if (gate) gate.hidden = state.authenticated;
     if (stream) stream.hidden = !state.authenticated;
     if (composer) composer.hidden = !state.authenticated;
+    if (quickbar && !state.authenticated) quickbar.hidden = true;
     if (note) {
       note.textContent = state.authCheckError || '';
       note.hidden = !state.authCheckError;
@@ -1224,6 +1353,7 @@
       populateModalConvSelect();
     } catch (err) {
       if (isAuthFailure(err)) {
+        clearCaches();
         state.authenticated = false;
         stopPolling();
         renderChatAuthState();
@@ -1236,18 +1366,37 @@
   }
 
   async function fetchTranscript(forceScroll) {
-    if (state.fetchInFlight || !state.authenticated || !state.selectedCid || state.newConvMode) {
+    if (!state.authenticated || !state.selectedCid || state.newConvMode) {
       scheduleTranscriptPoll();
       return;
     }
-    state.fetchInFlight = true;
     var reqCid = state.selectedCid;
+    // Background poll skips only if a request for the SAME conversation is already in flight.
+    if (!forceScroll && state.fetchInFlight && state.txReqCid === reqCid) {
+      scheduleTranscriptPoll();
+      return;
+    }
+    // User-triggered switch or refresh: immediately abort any prior stale request!
+    if (state.txAbortCtrl) {
+      try { state.txAbortCtrl.abort(); } catch (e) {}
+      state.txAbortCtrl = null;
+    }
+    var mySeq = ++state.txReqSeq;
+    var myCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    state.txAbortCtrl = myCtrl;
+    state.txReqCid = reqCid;
+    state.fetchInFlight = true;
+
     try {
       var prevRev = (!forceScroll && state.txRevByCid[reqCid]) ? state.txRevByCid[reqCid] : '';
       var qs = '?cid=' + encodeURIComponent(reqCid) + '&tail=120' + (prevRev ? ('&rev=' + encodeURIComponent(prevRev)) : '');
-      var data = await apiFetch('/api/agy/transcript' + qs, { method: 'GET' }, 10000);
-      if (reqCid !== state.selectedCid || state.newConvMode) return;
+      var data = await apiFetch('/api/agy/transcript' + qs, {
+        method: 'GET',
+        signal: myCtrl ? myCtrl.signal : undefined
+      }, 10000);
+      if (mySeq !== state.txReqSeq || reqCid !== state.selectedCid || state.newConvMode) return;
       if (data && data.rev) state.txRevByCid[reqCid] = data.rev;
+      var prevBusy = isJobActive(state.currentJob);
       if (data && data.job !== undefined) {
         state.currentJob = data.job || null;
         if (state.currentJob && state.currentJob.id && isJobActive(state.currentJob) && !state.activeMsgId) {
@@ -1267,10 +1416,14 @@
       renderWorkingIndicator(state.currentJob);
       renderMessages(state.lastSteps, Boolean(forceScroll));
       updateHeaderUI();
-      renderConversationList();
+      if (prevBusy !== isJobActive(state.currentJob)) {
+        renderConversationList();
+      }
       showErrorBar('');
     } catch (err) {
+      if (mySeq !== state.txReqSeq || isAbortError(err)) return;
       if (isAuthFailure(err)) {
+        clearCaches();
         state.authenticated = false;
         stopPolling();
         renderChatAuthState();
@@ -1280,21 +1433,30 @@
         showErrorBar('Transcript refresh paused: ' + (err.message || 'Gateway offline'));
       }
     } finally {
-      state.fetchInFlight = false;
-      scheduleTranscriptPoll();
+      if (mySeq === state.txReqSeq) {
+        state.fetchInFlight = false;
+        state.txAbortCtrl = null;
+        scheduleTranscriptPoll();
+      }
     }
   }
 
   function selectConversation(cid) {
     if (!UUID_RE.test(String(cid || ''))) return;
+    if (!state.newConvMode && cid === state.selectedCid) {
+      setDrawerOpen(false);
+      return;
+    }
     state.newConvMode = false;
     state.currentJob = null;
     state.lastStepsSig = '';
+    delete state.txRevByCid[cid];
     persistCid(cid);
-    renderConversationList();
+    updateSelectedIndicators();
     updateHeaderUI();
     renderLockedBanner(getJobForCid(cid));
     renderWorkingIndicator(getJobForCid(cid));
+    setDrawerOpen(false);
     var cachedSteps = loadTxCache(cid);
     if (cachedSteps && cachedSteps.length > 0) {
       state.lastSteps = cachedSteps;
@@ -1423,6 +1585,26 @@
     if (toggle) toggle.addEventListener('click', function () { setDrawerOpen(true); });
     if (closeBtn) closeBtn.addEventListener('click', function () { setDrawerOpen(false); });
     if (backdrop) backdrop.addEventListener('click', function () { setDrawerOpen(false); });
+
+    // Tap-proof delegated conversation switching (survives background DOM updates!)
+    var convList = el('agy-chat-conv-list');
+    if (convList) {
+      convList.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-conv-item') : null;
+        if (!btn) return;
+        var cid = btn.getAttribute('data-cid') || '';
+        if (cid) selectConversation(cid);
+      });
+    }
+    var quickbar = el('agy-chat-quickbar');
+    if (quickbar) {
+      quickbar.addEventListener('click', function (ev) {
+        var pill = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-qpill') : null;
+        if (!pill) return;
+        var cid = pill.getAttribute('data-cid') || '';
+        if (cid) selectConversation(cid);
+      });
+    }
 
     var ssoUnlock = el('agy-chat-sso-unlock');
     var ssoBtn = el('agy-chat-sso-btn');
@@ -1786,6 +1968,20 @@
     bar.appendChild(sel);
     bar.appendChild(chatLink);
     metaBar.parentNode.insertBefore(bar, metaBar.nextSibling);
+
+    if (!state.modalRefreshWrapped && typeof window.refreshAgyConsole === 'function') {
+      state.modalRefreshWrapped = true;
+      var origRefresh = window.refreshAgyConsole;
+      window.refreshAgyConsole = function (isSilent) {
+        var activeSel = el('agy-modal-conv-select');
+        var picked = activeSel ? (activeSel.value || '') : '';
+        if (picked && UUID_RE.test(picked)) {
+          loadModalTranscript(picked);
+          return;
+        }
+        return origRefresh.call(this, isSilent);
+      };
+    }
 
     if (!state.modalBound) {
       state.modalBound = true;
