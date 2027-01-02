@@ -9,7 +9,7 @@
   <title>Antigravity Chat &mdash; Digital Resolve</title>
   <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="chat.css?v=2">
+  <link rel="stylesheet" href="chat.css?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -176,19 +176,27 @@
 
       <!-- Sticky Bottom Composer -->
       <footer id="agy-chat-composer" class="agy-chat-composer" hidden>
+        <div id="agy-chat-usage-panel" class="agy-chat-usage-panel" hidden role="region" aria-label="Antigravity usage and quota"></div>
         <div class="agy-chat-composer-meta">
-          <label class="agy-chat-model-wrap" for="agy-chat-model-select">
-            <span>Speed:</span>
-            <select id="agy-chat-model-select" class="agy-chat-model-select" aria-label="Select model speed">
-              <option value="Gemini Helium (Low)">Fast (Helium Low)</option>
-              <option value="Gemini Helium (Medium)">Balanced (Helium)</option>
-              <option value="Orchestrator (Neon)">Deep (Neon)</option>
-              <option value="">Auto (Default)</option>
-            </select>
-          </label>
+          <div class="agy-chat-composer-meta-left">
+            <label class="agy-chat-model-wrap" for="agy-chat-model-select">
+              <span>Speed:</span>
+              <select id="agy-chat-model-select" class="agy-chat-model-select" aria-label="Select model speed">
+                <option value="Gemini Helium (Low)">Fast (Helium Low)</option>
+                <option value="Gemini Helium (Medium)">Balanced (Helium)</option>
+                <option value="Orchestrator (Neon)">Deep (Neon)</option>
+                <option value="">Auto (Default)</option>
+              </select>
+            </label>
+            <button type="button" id="agy-chat-usage-btn" class="agy-chat-usage-chip" aria-expanded="false" title="Query live Antigravity quota and token usage (or type /usage)">
+              <span class="agy-chat-usage-dot" aria-hidden="true"></span>
+              <span id="agy-chat-usage-chip-text">Usage</span>
+            </button>
+          </div>
           <span id="agy-chat-conn-hint" class="agy-chat-conn-hint"></span>
         </div>
         <div id="agy-chat-chips-row" class="agy-chat-chips-row" hidden>
+          <button type="button" class="agy-chat-quick-chip agy-chat-quick-usage" data-cmd="usage">/usage (Quota)</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Summarize what we did last and what's next.">Summarize recent work</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Check cluster health and uptime stats.">Cluster health</button>
           <button type="button" class="agy-chat-quick-chip" data-prompt="Review current git branch and uncommitted changes.">Git status</button>
@@ -204,6 +212,6 @@
     </div>
   </div>
 
-  <script src="agy-console.js?v=5" defer></script>
+  <script src="agy-console.js?v=6" defer></script>
 </body>
 </html>

@@ -54,6 +54,9 @@
     modalBound: false,
     modalConvLoaded: false,
     modalRefreshWrapped: false,
+    usageData: null,
+    usageOpen: false,
+    usageInFlight: false,
     authCheckError: ''
   };
 
@@ -1489,12 +1492,162 @@
     ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
   }
 
+  function formatTokCompact(n) {
+    var num = Number(n);
+    if (!Number.isFinite(num) || num < 0) return '--';
+    if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+    if (num >= 1e6) return (num / 1e6).toFixed(1) + 'M';
+    if (num >= 1e3) return (num / 1e3).toFixed(0) + 'K';
+    return String(Math.round(num));
+  }
+
+  function usageTierClass(pct) {
+    var p = Number(pct);
+    if (!Number.isFinite(p)) return '';
+    if (p < 20) return 'is-low';
+    if (p < 50) return 'is-warn';
+    return '';
+  }
+
+  function updateUsageChip() {
+    var btn = el('agy-chat-usage-btn');
+    var txt = el('agy-chat-usage-chip-text');
+    if (!btn || !txt) return;
+    var u = state.usageData;
+    if (!u || !Number.isFinite(Number(u.weeklyLimitRemaining))) {
+      txt.textContent = 'Usage';
+      btn.classList.remove('is-warn', 'is-low');
+      return;
+    }
+    var wk = Math.max(0, Math.min(100, Math.round(Number(u.weeklyLimitRemaining))));
+    txt.textContent = wk + '% wk';
+    btn.classList.remove('is-warn', 'is-low');
+    var tier = usageTierClass(wk);
+    if (tier) btn.classList.add(tier);
+  }
+
+  function renderUsageBarRow(label, pct, resetHint) {
+    var p = Number.isFinite(Number(pct)) ? Math.max(0, Math.min(100, Number(pct))) : 0;
+    var tier = usageTierClass(p);
+    var hint = resetHint ? (' \u00B7 ' + escapeHtml(resetHint)) : '';
+    return '<div class="agy-chat-usage-row">' +
+      '<div class="agy-chat-usage-label"><span>' + escapeHtml(label) + hint + '</span><strong>' + p.toFixed(0) + '%</strong></div>' +
+      '<div class="agy-chat-usage-bar"><div class="agy-chat-usage-fill ' + tier + '" style="width:' + p.toFixed(1) + '%"></div></div>' +
+      '</div>';
+  }
+
+  function renderUsagePanel(errMsg) {
+    var panel = el('agy-chat-usage-panel');
+    var btn = el('agy-chat-usage-btn');
+    if (!panel) return;
+    if (btn) btn.setAttribute('aria-expanded', state.usageOpen ? 'true' : 'false');
+    panel.hidden = !state.usageOpen;
+    if (!state.usageOpen) return;
+
+    var head = '<div class="agy-chat-usage-head">' +
+      '<span class="agy-chat-usage-title">Antigravity Usage &amp; Quota</span>' +
+      '<div class="agy-chat-usage-actions">' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-usage-refresh">Refresh</button>' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-usage-close" aria-label="Close usage panel">&times;</button>' +
+      '</div></div>';
+
+    if (errMsg) {
+      panel.innerHTML = head + '<div style="font-size:0.78rem;color:#fca5a5;">' + escapeHtml(errMsg) + '</div>';
+      bindUsagePanelButtons();
+      return;
+    }
+
+    var u = state.usageData;
+    if (!u) {
+      panel.innerHTML = head + '<div style="font-size:0.78rem;color:#94a3b8;">Loading live quota...</div>';
+      bindUsagePanelButtons();
+      return;
+    }
+
+    var gemWk = Number(u.weeklyLimitRemaining);
+    var gem5h = Number(u.fiveHourLimitRemaining);
+    var clWk = Number(u.claudeWeeklyRemaining);
+    var cl5h = Number(u.claudeFiveHourRemaining);
+
+    var gemHtml = '<div class="agy-chat-usage-group">' +
+      '<div class="agy-chat-usage-gtitle">Gemini Models</div>' +
+      renderUsageBarRow('Weekly', gemWk, u.weeklyRefresh || '') +
+      renderUsageBarRow('5-Hour', gem5h, u.fiveHourRefresh || '') +
+      '</div>';
+
+    var clHtml = '<div class="agy-chat-usage-group">' +
+      '<div class="agy-chat-usage-gtitle">Claude &amp; GPT</div>' +
+      renderUsageBarRow('Weekly', clWk, '') +
+      renderUsageBarRow('5-Hour', cl5h, '') +
+      '</div>';
+
+    var sessTok = (u.activeSession && u.activeSession.sessionTokens) ? u.activeSession.sessionTokens : null;
+    var footParts = [
+      '<span>All-time AGY: <strong>' + formatTokCompact(u.total) + '</strong> (In ' + formatTokCompact(u.input) + ' \u00B7 Out ' + formatTokCompact(u.output) + ' \u00B7 Cache ' + formatTokCompact(u.cache) + ')</span>'
+    ];
+    if (sessTok && Number.isFinite(Number(sessTok.total))) {
+      footParts.push('<span>Active session: <strong>' + formatTokCompact(sessTok.total) + '</strong></span>');
+    }
+    if (u.account) {
+      footParts.push('<span>Account: <strong>' + escapeHtml(u.account) + '</strong></span>');
+    }
+
+    panel.innerHTML = head + '<div class="agy-chat-usage-grid">' + gemHtml + clHtml + '</div>' +
+      '<div class="agy-chat-usage-foot">' + footParts.join('') + '</div>';
+    bindUsagePanelButtons();
+  }
+
+  function bindUsagePanelButtons() {
+    var rBtn = el('agy-chat-usage-refresh');
+    var cBtn = el('agy-chat-usage-close');
+    if (rBtn) rBtn.addEventListener('click', function () { fetchUsage(true); });
+    if (cBtn) cBtn.addEventListener('click', function () {
+      state.usageOpen = false;
+      renderUsagePanel('');
+    });
+  }
+
+  async function fetchUsage(openPanel) {
+    if (!state.authenticated) return;
+    if (openPanel) {
+      state.usageOpen = true;
+      renderUsagePanel('');
+    }
+    if (state.usageInFlight) return;
+    state.usageInFlight = true;
+    try {
+      var data = await apiFetch('/api/tokens', { method: 'GET' }, 8000);
+      state.usageData = data || null;
+      updateUsageChip();
+      if (state.usageOpen) renderUsagePanel('');
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        clearCaches();
+        state.authenticated = false;
+        stopPolling();
+        renderChatAuthState();
+        return;
+      }
+      if (state.usageOpen) renderUsagePanel('Failed to load usage: ' + (err.message || 'Gateway error'));
+    } finally {
+      state.usageInFlight = false;
+    }
+  }
+
   async function sendChatPrompt() {
     var ta = el('agy-chat-textarea');
     var sendBtn = el('agy-chat-send-btn');
     if (!ta || state.sending || !state.authenticated) return;
     var text = ta.value.trim();
     if (!text) return;
+
+    // Intercept /usage locally (instant, zero tokens burned)
+    if (/^\/?usage$/i.test(text)) {
+      ta.value = '';
+      autoResizeTextarea(ta);
+      fetchUsage(true);
+      return;
+    }
 
     if (!state.newConvMode && !state.selectedCid) {
       showErrorBar('Select a conversation or tap + New Conversation first.');
@@ -1686,8 +1839,25 @@
         chipsToggle.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
       });
     }
+    var usageBtn = el('agy-chat-usage-btn');
+    if (usageBtn) {
+      usageBtn.addEventListener('click', function () {
+        if (!state.authenticated) return;
+        state.usageOpen = !state.usageOpen;
+        if (state.usageOpen) fetchUsage(true);
+        else renderUsagePanel('');
+      });
+    }
+
     document.querySelectorAll('.agy-chat-quick-chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
+        var cmd = chip.getAttribute('data-cmd') || '';
+        if (cmd === 'usage') {
+          if (chipsRow) chipsRow.hidden = true;
+          if (chipsToggle) chipsToggle.setAttribute('aria-expanded', 'false');
+          fetchUsage(true);
+          return;
+        }
         var prompt = chip.getAttribute('data-prompt') || '';
         if (ta && prompt) {
           ta.value = prompt;
@@ -1825,7 +1995,7 @@
         }
       }
       // Fire conversations + transcript simultaneously (1 RTT instead of 3!)
-      var jobs = [fetchConversations(false)];
+      var jobs = [fetchConversations(false), fetchUsage(false)];
       if (state.selectedCid) jobs.push(fetchTranscript(true));
       await Promise.all(jobs);
       if (state.authenticated) startConvPolling();
@@ -1837,9 +2007,9 @@
     if (!ok) return;
 
     if (state.selectedCid) {
-      await Promise.all([fetchConversations(false), fetchTranscript(true)]);
+      await Promise.all([fetchConversations(false), fetchTranscript(true), fetchUsage(false)]);
     } else {
-      await fetchConversations(false);
+      await Promise.all([fetchConversations(false), fetchUsage(false)]);
     }
     startConvPolling();
   }
