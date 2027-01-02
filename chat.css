@@ -1508,7 +1508,15 @@ html, body {
   font-family: inherit;
   font-size: 0.72rem;
   font-weight: 600;
+  max-width: 185px;
+  text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.agy-chat-model-select optgroup,
+.agy-chat-model-select option {
+  background: #0b0f17;
+  color: #e2e8f0;
 }
 
 .agy-chat-model-select:focus {
@@ -1709,6 +1717,10 @@ html, body {
 @media (max-width: 480px) {
   #agy-chat-find-toggle {
     display: none;
+  }
+
+  .agy-chat-model-select {
+    max-width: 150px;
   }
 }
 

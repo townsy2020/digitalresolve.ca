@@ -9,7 +9,7 @@
   <title>Antigravity Chat &mdash; Digital Resolve</title>
   <meta name="description" content="Mobile-first Antigravity conversation console for Digital Resolve. Continue desktop and NUC sessions securely from anywhere.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cpath d='M8 22V10h7a6 6 0 0 1 0 12H8zm4-3.5h3a2.5 2.5 0 0 0 0-5h-3v5z' fill='%2338bdf8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="chat.css?v=9">
+  <link rel="stylesheet" href="chat.css?v=10">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://wake.digitalresolve.ca">
@@ -194,12 +194,44 @@
         <div class="agy-chat-composer-meta">
           <div class="agy-chat-composer-meta-left">
             <label class="agy-chat-model-wrap" for="agy-chat-model-select">
-              <span>Speed:</span>
-              <select id="agy-chat-model-select" class="agy-chat-model-select" aria-label="Select model speed">
-                <option value="Gemini Helium (Low)">Fast (Helium Low)</option>
-                <option value="Gemini Helium (Medium)">Balanced (Helium)</option>
-                <option value="Orchestrator (Neon)">Deep (Neon)</option>
-                <option value="">Auto (Default)</option>
+              <span>Model:</span>
+              <select id="agy-chat-model-select" class="agy-chat-model-select" aria-label="Select model">
+                <optgroup label="Gemini Helium (Fast)">
+                  <option value="Gemini Helium (Low)">Helium Low (Fastest)</option>
+                  <option value="Gemini Helium (Medium)">Helium Medium (Balanced)</option>
+                  <option value="Gemini Helium (High)">Helium High</option>
+                  <option value="Gemini Helium (XHigh)">Helium XHigh</option>
+                </optgroup>
+                <optgroup label="Gemini Neon (Flagship)">
+                  <option value="Gemini Neon (Low)">Neon Low</option>
+                  <option value="Gemini Neon (Medium)">Neon Medium</option>
+                  <option value="Gemini Neon (High)">Neon High</option>
+                  <option value="Gemini Neon (XHigh)">Neon XHigh (Max)</option>
+                </optgroup>
+                <optgroup label="Orchestrator (Plan + Execute)">
+                  <option value="Orchestrator (Neon)">Orchestrator (Neon)</option>
+                  <option value="Orchestrator (Carbon)">Orchestrator (Carbon)</option>
+                </optgroup>
+                <optgroup label="Gemini Hydrogen &amp; Carbon">
+                  <option value="Gemini Hydrogen (Low)">Hydrogen Low</option>
+                  <option value="Gemini Hydrogen (Medium)">Hydrogen Medium</option>
+                  <option value="Gemini Hydrogen (High)">Hydrogen High</option>
+                  <option value="Gemini Hydrogen (XHigh)">Hydrogen XHigh</option>
+                  <option value="Gemini Carbon (Low)">Carbon Low</option>
+                  <option value="Gemini Carbon (Medium)">Carbon Medium</option>
+                  <option value="Gemini Carbon (High)">Carbon High</option>
+                </optgroup>
+                <optgroup label="Claude 5.5">
+                  <option value="Claude Sonnet 5.5 (Low)">Claude Sonnet 5.5 (Low)</option>
+                  <option value="Claude Sonnet 5.5 (Medium)">Claude Sonnet 5.5 (Med)</option>
+                  <option value="Claude Sonnet 5.5 (High)">Claude Sonnet 5.5 (High)</option>
+                  <option value="Claude Opus 5.5 (Low)">Claude Opus 5.5 (Low)</option>
+                  <option value="Claude Opus 5.5 (Medium)">Claude Opus 5.5 (Med)</option>
+                  <option value="Claude Opus 5.5 (High)">Claude Opus 5.5 (High)</option>
+                </optgroup>
+                <optgroup label="Default">
+                  <option value="">Auto (Default)</option>
+                </optgroup>
               </select>
             </label>
             <button type="button" id="agy-chat-usage-btn" class="agy-chat-usage-chip" aria-expanded="false" title="Query live Antigravity quota and token usage (or type /usage)">
@@ -228,6 +260,6 @@
     </div>
   </div>
 
-  <script src="agy-console.js?v=12" defer></script>
+  <script src="agy-console.js?v=13" defer></script>
 </body>
 </html>

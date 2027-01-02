@@ -234,7 +234,7 @@
     { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
     { cmd: '/switch', desc: 'Open conversation drawer', local: true },
     { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
-    { cmd: '/model', desc: 'Switch speed: /model fast|balanced|deep|auto', local: true },
+    { cmd: '/model', desc: 'Switch model: /model fast|balanced|neon|opus|sonnet|deep|auto', local: true },
     { cmd: '/wake', desc: 'Send Wake-on-LAN packet to Desktop PC', local: true },
     { cmd: '/help', desc: 'Show available slash commands', local: true },
     { cmd: '/boost ', desc: 'Send prompt to agent with /boost orchestration', local: false },
@@ -370,11 +370,41 @@
       var modelMap = {
         fast: 'Gemini Helium (Low)',
         low: 'Gemini Helium (Low)',
+        'helium-low': 'Gemini Helium (Low)',
         balanced: 'Gemini Helium (Medium)',
         helium: 'Gemini Helium (Medium)',
+        'helium-med': 'Gemini Helium (Medium)',
+        'helium-high': 'Gemini Helium (High)',
+        'helium-xhigh': 'Gemini Helium (XHigh)',
+        'neon-low': 'Gemini Neon (Low)',
+        'neon-med': 'Gemini Neon (Medium)',
+        neon: 'Gemini Neon (High)',
+        'neon-high': 'Gemini Neon (High)',
+        'neon-xhigh': 'Gemini Neon (XHigh)',
+        max: 'Gemini Neon (XHigh)',
+        'hydrogen-low': 'Gemini Hydrogen (Low)',
+        'hydrogen-med': 'Gemini Hydrogen (Medium)',
+        hydrogen: 'Gemini Hydrogen (High)',
+        'hydrogen-high': 'Gemini Hydrogen (High)',
+        'hydrogen-xhigh': 'Gemini Hydrogen (XHigh)',
+        'carbon-low': 'Gemini Carbon (Low)',
+        'carbon-med': 'Gemini Carbon (Medium)',
+        carbon: 'Gemini Carbon (High)',
+        'carbon-high': 'Gemini Carbon (High)',
         deep: 'Orchestrator (Neon)',
-        neon: 'Orchestrator (Neon)',
-        auto: ''
+        orch: 'Orchestrator (Neon)',
+        orchestrator: 'Orchestrator (Neon)',
+        'orch-carbon': 'Orchestrator (Carbon)',
+        'sonnet-low': 'Claude Sonnet 5.5 (Low)',
+        'sonnet-med': 'Claude Sonnet 5.5 (Medium)',
+        sonnet: 'Claude Sonnet 5.5 (High)',
+        'sonnet-high': 'Claude Sonnet 5.5 (High)',
+        'opus-low': 'Claude Opus 5.5 (Low)',
+        'opus-med': 'Claude Opus 5.5 (Medium)',
+        opus: 'Claude Opus 5.5 (High)',
+        'opus-high': 'Claude Opus 5.5 (High)',
+        auto: '',
+        default: ''
       };
       if (Object.prototype.hasOwnProperty.call(modelMap, arg)) {
         saveModelPref(modelMap[arg]);
@@ -383,7 +413,7 @@
         showErrorBar('');
         showToast('Model: ' + (modelMap[arg] || 'Auto (Default)'));
       } else {
-        showToast('Usage: /model fast | balanced | deep | auto');
+        showToast('Usage: /model fast | balanced | neon | opus | sonnet | deep | auto');
       }
       return true;
     }
@@ -2721,6 +2751,8 @@
       modelSel.value = state.modelPref;
       modelSel.addEventListener('change', function () {
         saveModelPref(modelSel.value);
+        showToast('Model: ' + (modelSel.value || 'Auto (Default)'));
+        haptic(8);
       });
     }
 
