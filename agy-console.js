@@ -35,7 +35,6 @@
     activeMsgId: '',
     activeJobCid: '',
     activeJobIsNew: false,
-    parallelMode: false,
     trackedJobs: {},
     trackedTimer: null,
     readyParallelCid: '',
@@ -611,7 +610,18 @@
     }
     if (head === '/parallel') {
       var pRest = text.trim().slice(head.length).trim();
-      launchParallelTurn(pRest);
+      var pWs = inferSelectedWorkspaceAlias();
+      enterNewConversationMode(pWs);
+      if (pRest) {
+        setTimeout(function () {
+          var taEl = el('agy-chat-textarea');
+          if (taEl) {
+            taEl.value = pRest;
+            autoResizeTextarea(taEl);
+            sendChatPrompt();
+          }
+        }, 10);
+      }
       return true;
     }
     if (head === '/switch' || head === '/chats') {
@@ -1874,7 +1884,7 @@
     }
     Object.keys(state.trackedJobs).forEach(function (jid) {
       var tj = state.trackedJobs[jid];
-      if (tj && (tj.status === 'queued' || tj.status === 'running')) activeSet[jid] = true;
+      if (tj && !tj.isSameConvQueue && (tj.status === 'queued' || tj.status === 'running')) activeSet[jid] = true;
     });
     var cnt = Object.keys(activeSet).length;
     if (cnt > 0) {
@@ -1912,14 +1922,27 @@
           var res = await apiFetch('/api/agy/job-status?id=' + encodeURIComponent(jid), { method: 'GET' }, 7000);
           var job = (res && res.job) ? res.job : null;
           if (!job) continue;
+          var prevSt = state.trackedJobs[jid] ? state.trackedJobs[jid].status : '';
+          var isSameConv = Boolean(state.trackedJobs[jid] && state.trackedJobs[jid].isSameConvQueue);
           var st = String(job.status || '').toLowerCase();
           state.trackedJobs[jid].status = st;
           if (job.conversationId) state.trackedJobs[jid].conversationId = job.conversationId;
+          if (isSameConv && st === 'running' && prevSt !== 'running') {
+            if (!job.conversationId || job.conversationId === state.selectedCid) {
+              fetchTranscript(true);
+            }
+          }
           if (st === 'done' || st === 'error' || st === 'cancelled' || st === 'locked') {
             var pLabel = state.trackedJobs[jid].prompt ? state.trackedJobs[jid].prompt.slice(0, 42) : 'Parallel chat';
             delete state.trackedJobs[jid];
             fetchConversations(true);
-            if (st === 'done' && job.conversationId) {
+            if (isSameConv) {
+              if (!job.conversationId || job.conversationId === state.selectedCid) {
+                fetchTranscript(true);
+              }
+              if (st === 'done' && state.soundEnabled) playChime();
+              else if (st === 'error') showToast('Queued turn failed: ' + (job.message || pLabel));
+            } else if (st === 'done' && job.conversationId) {
               if (state.soundEnabled) playChime();
               showParallelReadyBanner(job.conversationId, 'Parallel done: ' + pLabel);
             } else if (st === 'error') {
@@ -1931,26 +1954,6 @@
       updateRunningPill();
       scheduleTrackedJobsPoll();
     }, 1500);
-  }
-
-  function launchParallelTurn(explicitPrompt) {
-    var ta = el('agy-chat-textarea');
-    var draft = typeof explicitPrompt === 'string' && explicitPrompt.trim()
-      ? explicitPrompt.trim()
-      : (ta ? ta.value.trim() : '');
-    var ws = inferSelectedWorkspaceAlias();
-    if (ta && !explicitPrompt && state.selectedCid) {
-      saveDraft(state.selectedCid, '');
-    }
-    enterNewConversationMode(ws);
-    if (draft && ta) {
-      ta.value = draft;
-      autoResizeTextarea(ta);
-      setTimeout(function () { sendChatPrompt(); }, 10);
-      showToast('Running in parallel (' + ws + ')');
-    } else {
-      showToast('Parallel chat ready (' + ws + ')');
-    }
   }
 
   function getLatestActiveToolLabel() {
@@ -1973,7 +1976,6 @@
   function renderWorkingIndicator(job) {
     var box = el('agy-chat-working');
     var txt = el('agy-chat-working-text');
-    var parBtn = el('agy-chat-parallel-btn');
     var taEl = el('agy-chat-textarea');
     if (!box) return;
     if (state.sending || isJobActive(job)) {
@@ -1986,10 +1988,9 @@
           txt.textContent = activeTool ? (whoModel + ' \u00B7 ' + activeTool) : (whoModel + ' is working...');
         }
       }
-      if (taEl && !state.parallelMode) {
-        taEl.placeholder = 'Queue or \u26A1...';
+      if (taEl) {
+        taEl.placeholder = 'Send runs in parallel...';
       }
-      if (parBtn) parBtn.hidden = Boolean(state.newConvMode);
       if (!state.workingStartedMs) {
         var parsedStart = (job && job.startedAt) ? new Date(job.startedAt).getTime() : NaN;
         state.workingStartedMs = Number.isFinite(parsedStart) ? parsedStart : Date.now();
@@ -2006,7 +2007,7 @@
         state.workingElapsedTimer = null;
       }
       if (taEl) {
-        taEl.placeholder = state.parallelMode ? 'Parallel prompt...' : 'Message or /';
+        taEl.placeholder = 'Message or /';
       }
       updateElapsedText();
       box.hidden = true;
@@ -2137,7 +2138,11 @@
     for (var vi = 0; vi < list.length; vi++) {
       var vst = list[vi];
       if (!vst) continue;
+      var vSrc = String(vst.source || '').toUpperCase();
+      var vType = String(vst.type || '').toUpperCase();
+      var vIsUser = vSrc === 'USER' || vType === 'USER_INPUT' || vType === 'USER_EXPLICIT';
       var vt = String(vst.text || '').trim();
+      if (vIsUser) vt = vt.replace(/^<AGY_HANDOFF_CONTEXT>[\s\S]*?<\/AGY_HANDOFF_CONTEXT>\s*/i, '');
       var vtools = Array.isArray(vst.toolCalls) ? vst.toolCalls : [];
       if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(vt) && vtools.length === 0) continue;
       if (state.hideToolOnly && !vt && vtools.length > 0) continue;
@@ -2164,6 +2169,9 @@
       var type = String(step.type || '').toUpperCase();
       var isUser = src === 'USER' || type === 'USER_INPUT' || type === 'USER_EXPLICIT';
       var text = String(step.text || '').trim();
+      if (isUser) {
+        text = text.replace(/^<AGY_HANDOFF_CONTEXT>[\s\S]*?<\/AGY_HANDOFF_CONTEXT>\s*/i, '');
+      }
       var tools = Array.isArray(step.toolCalls) ? step.toolCalls : [];
 
       if (/^(?:The following is a\s+)?<SYSTEM_MESSAGE>[\s\S]*<\/SYSTEM_MESSAGE>\s*$/i.test(text) && tools.length === 0) return;
@@ -3097,7 +3105,7 @@
   async function sendChatPrompt() {
     var ta = el('agy-chat-textarea');
     var sendBtn = el('agy-chat-send-btn');
-    if (!ta || state.sending || !state.authenticated) return;
+    if (!ta || state.sending || (sendBtn && sendBtn.disabled) || !state.authenticated) return;
     var text = ta.value.trim();
     if (!text) return;
     hideSlashMenu();
@@ -3110,48 +3118,6 @@
       return;
     }
 
-    // First-class Parallel Mode: fire in a new concurrent conversation without leaving current screen!
-    if (state.parallelMode) {
-      var parWs = inferSelectedWorkspaceAlias();
-      var parPayload = {
-        parallel: true,
-        newConversation: true,
-        prompt: text,
-        workspace: parWs,
-        conversationId: state.selectedCid || ''
-      };
-      if (state.modelPref) parPayload.model = state.modelPref;
-      pushPromptHistory(text);
-      state.histIndex = -1;
-      state.histDraftBackup = '';
-      ta.value = '';
-      saveDraft(state.selectedCid, '');
-      autoResizeTextarea(ta);
-      updateConnHint();
-      try {
-        var parRes = await apiFetch('/api/agy/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parPayload)
-        }, 15000);
-        if (!parRes || parRes.status !== 'success') {
-          throw new Error((parRes && parRes.message) || 'Parallel dispatch failed');
-        }
-        var pId = parRes.messageId || '';
-        if (pId) {
-          state.trackedJobs[pId] = { id: pId, prompt: text, status: 'queued', conversationId: parRes.conversationId || '' };
-          updateRunningPill();
-          scheduleTrackedJobsPoll();
-        }
-        showToast('\u26A1 Launched in parallel (' + parWs + ')');
-        setTimeout(function () { fetchConversations(true); }, 600);
-      } catch (parErr) {
-        if (!ta.value) { ta.value = text; autoResizeTextarea(ta); }
-        showErrorBar('Parallel launch failed: ' + (parErr.message || 'Gateway error'), true);
-      }
-      return;
-    }
-
     if (!state.newConvMode && !state.selectedCid) {
       showErrorBar('Select a conversation or tap + New Conversation first.');
       return;
@@ -3160,6 +3126,73 @@
     pushPromptHistory(text);
     state.histIndex = -1;
     state.histDraftBackup = '';
+
+    var existingJob = (!state.newConvMode && state.selectedCid) ? getJobForCid(state.selectedCid) : null;
+    var wasConvBusy = Boolean(existingJob && isJobActive(existingJob));
+
+    if (wasConvBusy) {
+      if (sendBtn) sendBtn.disabled = true;
+      showErrorBar('');
+      var busyPayload = { conversationId: state.selectedCid, prompt: text };
+      if (state.modelPref) busyPayload.model = state.modelPref;
+      ta.value = '';
+      saveDraft(state.selectedCid, '');
+      autoResizeTextarea(ta);
+      updateConnHint();
+      try {
+        var busyRes = await apiFetch('/api/agy/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(busyPayload)
+        }, 15000);
+        if (!busyRes || busyRes.status !== 'success') {
+          throw new Error((busyRes && busyRes.message) || 'Dispatch failed');
+        }
+        if (sendBtn) sendBtn.disabled = false;
+        if (busyRes.parallel || busyRes.autoParallel || busyRes.routeMode === 'parallel') {
+          if (busyRes.messageId) {
+            state.trackedJobs[busyRes.messageId] = {
+              id: busyRes.messageId,
+              prompt: text,
+              status: 'queued',
+              conversationId: busyRes.conversationId || ''
+            };
+            updateRunningPill();
+            scheduleTrackedJobsPoll();
+          }
+          showToast('\u26A1 Running in parallel \u2014 no wait');
+          setTimeout(function () { fetchConversations(true); }, 600);
+          return;
+        }
+        if (busyRes.messageId) {
+          state.trackedJobs[busyRes.messageId] = {
+            id: busyRes.messageId,
+            prompt: text,
+            status: 'queued',
+            conversationId: busyRes.conversationId || state.selectedCid || '',
+            isSameConvQueue: true
+          };
+          scheduleTrackedJobsPoll();
+        }
+        showToast('Queued follow-up for next turn');
+        setTimeout(function () { fetchTranscript(true); }, 400);
+        return;
+      } catch (busyErr) {
+        if (sendBtn) sendBtn.disabled = false;
+        if (!ta.value) {
+          ta.value = text;
+          autoResizeTextarea(ta);
+        }
+        if (isAuthFailure(busyErr)) {
+          state.authenticated = false;
+          stopPolling();
+          renderChatAuthState();
+        } else {
+          showErrorBar('Failed to send prompt: ' + (busyErr.message || 'Gateway offline'), true);
+        }
+        return;
+      }
+    }
 
     state.sending = true;
     if (sendBtn) sendBtn.disabled = true;
@@ -3197,6 +3230,27 @@
 
       if (!res || res.status !== 'success') {
         throw new Error((res && res.message) || 'Dispatch failed');
+      }
+
+      if (!state.newConvMode && (res.parallel || res.autoParallel || res.routeMode === 'parallel')) {
+        state.pendingPrompt = null;
+        state.sending = false;
+        if (sendBtn) sendBtn.disabled = false;
+        renderWorkingIndicator(getJobForCid(state.selectedCid));
+        renderMessages(state.lastSteps || [], false);
+        if (res.messageId) {
+          state.trackedJobs[res.messageId] = {
+            id: res.messageId,
+            prompt: text,
+            status: 'queued',
+            conversationId: res.conversationId || ''
+          };
+          updateRunningPill();
+          scheduleTrackedJobsPoll();
+        }
+        showToast('\u26A1 Desktop busy \u2014 running in parallel');
+        setTimeout(function () { fetchConversations(true); }, 600);
+        return;
       }
 
       state.activeMsgId = res.messageId || '';
@@ -3670,27 +3724,6 @@
     var streamWrap = el('agy-chat-stream-wrap');
     if (streamWrap) {
       streamWrap.addEventListener('scroll', updateJumpButton, { passive: true });
-    }
-
-    var parallelBtn = el('agy-chat-parallel-btn');
-    if (parallelBtn) {
-      parallelBtn.addEventListener('click', function () {
-        launchParallelTurn('');
-      });
-    }
-
-    var parallelToggle = el('agy-chat-parallel-toggle');
-    if (parallelToggle) {
-      parallelToggle.addEventListener('click', function () {
-        state.parallelMode = !state.parallelMode;
-        parallelToggle.classList.toggle('is-active', state.parallelMode);
-        parallelToggle.setAttribute('aria-pressed', state.parallelMode ? 'true' : 'false');
-        var taEl = el('agy-chat-textarea');
-        if (taEl) {
-          taEl.placeholder = state.parallelMode ? 'Parallel prompt...' : 'Message or /';
-        }
-        showToast(state.parallelMode ? '\u26A1 Parallel mode ON — sends run concurrently' : 'Parallel mode OFF');
-      });
     }
 
     var runningPill = el('agy-chat-running-pill');

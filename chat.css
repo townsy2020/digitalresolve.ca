@@ -2287,26 +2287,7 @@ html, body {
   color: #7dd3fc;
 }
 
-/* v19: parallel turn launcher & load older history pill */
-.agy-chat-parallel-btn {
-  margin-left: auto;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  background: rgba(56, 189, 248, 0.14);
-  color: #bae6fd;
-  font-family: inherit;
-  font-size: 0.7rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.agy-chat-parallel-btn:hover {
-  background: rgba(56, 189, 248, 0.26);
-  border-color: rgba(56, 189, 248, 0.72);
-}
+/* v19: load older history pill */
 
 .agy-chat-load-older-wrap {
   display: flex;
@@ -2360,7 +2341,7 @@ div.agy-chat-conv-item {
   cursor: pointer;
 }
 
-/* v21: Parallel mode toggle, running count pill, trust hint & ready banner */
+/* v21: Running count pill, trust hint & ready banner */
 .agy-chat-running-pill {
   display: inline-flex;
   align-items: center;
@@ -2377,13 +2358,6 @@ div.agy-chat-conv-item {
   white-space: nowrap;
   flex-shrink: 0;
   animation: agyPulse 1.8s ease-in-out infinite;
-}
-
-.agy-chat-parallel-toggle.is-active {
-  border-color: rgba(56, 189, 248, 0.85);
-  background: rgba(56, 189, 248, 0.24);
-  color: #7dd3fc;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
 }
 
 .agy-chat-trust-hint {
