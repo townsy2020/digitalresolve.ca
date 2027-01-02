@@ -57,8 +57,153 @@
     usageData: null,
     usageOpen: false,
     usageInFlight: false,
+    slashMatches: [],
+    slashIndex: 0,
     authCheckError: ''
   };
+
+  var SLASH_COMMANDS = [
+    { cmd: '/usage', desc: 'Show live Gemini / Claude quota & tokens (instant)', local: true },
+    { cmd: '/quota', desc: 'Alias for /usage', local: true },
+    { cmd: '/new', desc: 'Start a new conversation (optional: /new home)', local: true },
+    { cmd: '/switch', desc: 'Open conversation drawer', local: true },
+    { cmd: '/refresh', desc: 'Force refresh chats, transcript & quota', local: true },
+    { cmd: '/model', desc: 'Switch speed: /model fast|balanced|deep|auto', local: true },
+    { cmd: '/wake', desc: 'Send Wake-on-LAN packet to Desktop PC', local: true },
+    { cmd: '/help', desc: 'Show available slash commands', local: true },
+    { cmd: '/boost ', desc: 'Send prompt to agent with /boost orchestration', local: false },
+    { cmd: '/plan ', desc: 'Send prompt to agent with /plan mode', local: false },
+    { cmd: '/compact', desc: 'Send /compact to agent conversation', local: false }
+  ];
+
+  function hideSlashMenu() {
+    var menu = el('agy-chat-slash-menu');
+    if (menu) menu.hidden = true;
+    state.slashMatches = [];
+    state.slashIndex = 0;
+  }
+
+  function renderSlashMenu(rawVal) {
+    var menu = el('agy-chat-slash-menu');
+    if (!menu || !state.authenticated) return;
+    var val = String(rawVal || '');
+    if (!val.startsWith('/') || val.indexOf(' ') !== -1) {
+      hideSlashMenu();
+      return;
+    }
+    var q = val.toLowerCase();
+    var matches = SLASH_COMMANDS.filter(function (item) {
+      return item.cmd.toLowerCase().indexOf(q) === 0;
+    });
+    if (matches.length === 0) {
+      hideSlashMenu();
+      return;
+    }
+    state.slashMatches = matches;
+    if (state.slashIndex >= matches.length) state.slashIndex = 0;
+    menu.innerHTML = '';
+    matches.forEach(function (item, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'agy-chat-slash-item' + (idx === state.slashIndex ? ' is-active' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === state.slashIndex ? 'true' : 'false');
+      btn.setAttribute('data-cmd', item.cmd);
+      var cSpan = document.createElement('span');
+      cSpan.className = 'agy-chat-slash-cmd';
+      cSpan.textContent = item.cmd.trim();
+      var dSpan = document.createElement('span');
+      dSpan.className = 'agy-chat-slash-desc';
+      dSpan.textContent = item.desc;
+      btn.appendChild(cSpan);
+      btn.appendChild(dSpan);
+      menu.appendChild(btn);
+    });
+    menu.hidden = false;
+  }
+
+  function applySlashSelection(cmd) {
+    var ta = el('agy-chat-textarea');
+    if (!ta) return;
+    hideSlashMenu();
+    var entry = SLASH_COMMANDS.find(function (c) { return c.cmd === cmd; });
+    if (entry && entry.local && cmd !== '/model') {
+      ta.value = cmd;
+      sendChatPrompt();
+      return;
+    }
+    ta.value = cmd === '/model' ? '/model ' : cmd;
+    autoResizeTextarea(ta);
+    ta.focus();
+  }
+
+  function handleLocalSlashCommand(text) {
+    var parts = text.trim().split(/\s+/);
+    var head = (parts[0] || '').toLowerCase();
+    var arg = (parts[1] || '').toLowerCase();
+
+    if (head === '/usage' || head === 'usage' || head === '/quota' || head === 'quota') {
+      fetchUsage(true);
+      return true;
+    }
+    if (head === '/new') {
+      enterNewConversationMode(arg === 'home' ? 'home' : 'website');
+      return true;
+    }
+    if (head === '/switch' || head === '/chats') {
+      setDrawerOpen(true);
+      return true;
+    }
+    if (head === '/refresh') {
+      state.convRev = '';
+      if (state.selectedCid) delete state.txRevByCid[state.selectedCid];
+      fetchConversations(false);
+      fetchUsage(false);
+      if (state.selectedCid && !state.newConvMode) fetchTranscript(true);
+      return true;
+    }
+    if (head === '/wake') {
+      triggerWakeDesktop();
+      return true;
+    }
+    if (head === '/model') {
+      var modelMap = {
+        fast: 'Gemini Helium (Low)',
+        low: 'Gemini Helium (Low)',
+        balanced: 'Gemini Helium (Medium)',
+        helium: 'Gemini Helium (Medium)',
+        deep: 'Orchestrator (Neon)',
+        neon: 'Orchestrator (Neon)',
+        auto: ''
+      };
+      if (Object.prototype.hasOwnProperty.call(modelMap, arg)) {
+        saveModelPref(modelMap[arg]);
+        var mSel = el('agy-chat-model-select');
+        if (mSel) mSel.value = modelMap[arg];
+        showErrorBar('Model switched to ' + (modelMap[arg] || 'Auto (Default)') + '.');
+      } else {
+        showErrorBar('Usage: /model fast | balanced | deep | auto');
+      }
+      return true;
+    }
+    if (head === '/help') {
+      var panel = el('agy-chat-usage-panel');
+      state.usageOpen = false;
+      if (panel) {
+        panel.innerHTML = '<div class="agy-chat-usage-head"><span class="agy-chat-usage-title">Slash Commands</span>' +
+          '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-help-close">&times;</button></div>' +
+          '<div class="agy-chat-usage-foot" style="margin-top:0;padding-top:0;border-top:0;">' +
+          SLASH_COMMANDS.map(function (c) {
+            return '<span><strong>' + escapeHtml(c.cmd.trim()) + '</strong> \u2014 ' + escapeHtml(c.desc) + '</span>';
+          }).join('') + '</div>';
+        panel.hidden = false;
+        var hc = el('agy-chat-help-close');
+        if (hc) hc.addEventListener('click', function () { panel.hidden = true; });
+      }
+      return true;
+    }
+    return false;
+  }
 
   function clearCaches() {
     try {
@@ -1640,12 +1785,12 @@
     if (!ta || state.sending || !state.authenticated) return;
     var text = ta.value.trim();
     if (!text) return;
+    hideSlashMenu();
 
-    // Intercept /usage locally (instant, zero tokens burned)
-    if (/^\/?usage$/i.test(text)) {
+    // Intercept local slash commands immediately (instant, zero tokens burned)
+    if (handleLocalSlashCommand(text)) {
       ta.value = '';
       autoResizeTextarea(ta);
-      fetchUsage(true);
       return;
     }
 
@@ -1818,9 +1963,45 @@
     // Composer
     var ta = el('agy-chat-textarea');
     var sendBtn = el('agy-chat-send-btn');
+    var slashMenu = el('agy-chat-slash-menu');
+    if (slashMenu) {
+      slashMenu.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.agy-chat-slash-item') : null;
+        if (!btn) return;
+        var cmd = btn.getAttribute('data-cmd') || '';
+        if (cmd) applySlashSelection(cmd);
+      });
+    }
     if (ta) {
-      ta.addEventListener('input', function () { autoResizeTextarea(ta); });
+      ta.addEventListener('input', function () {
+        autoResizeTextarea(ta);
+        renderSlashMenu(ta.value);
+      });
       ta.addEventListener('keydown', function (ev) {
+        if (slashMenu && !slashMenu.hidden && state.slashMatches.length > 0) {
+          if (ev.key === 'ArrowDown') {
+            ev.preventDefault();
+            state.slashIndex = (state.slashIndex + 1) % state.slashMatches.length;
+            renderSlashMenu(ta.value);
+            return;
+          }
+          if (ev.key === 'ArrowUp') {
+            ev.preventDefault();
+            state.slashIndex = (state.slashIndex - 1 + state.slashMatches.length) % state.slashMatches.length;
+            renderSlashMenu(ta.value);
+            return;
+          }
+          if (ev.key === 'Escape') {
+            ev.preventDefault();
+            hideSlashMenu();
+            return;
+          }
+          if (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey)) {
+            ev.preventDefault();
+            applySlashSelection(state.slashMatches[state.slashIndex].cmd);
+            return;
+          }
+        }
         if (ev.key === 'Enter' && !ev.shiftKey && window.innerWidth > 768) {
           ev.preventDefault();
           sendChatPrompt();
