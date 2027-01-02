@@ -57,6 +57,7 @@
     usageData: null,
     usageOpen: false,
     usageInFlight: false,
+    usageFetchedAt: '',
     slashMatches: [],
     slashIndex: 0,
     hideToolOnly: false,
@@ -1826,10 +1827,12 @@
     panel.hidden = !state.usageOpen;
     if (!state.usageOpen) return;
 
+    var rLabel = state.usageInFlight ? 'Refreshing...' : 'Refresh';
+    var rDis = state.usageInFlight ? ' disabled' : '';
     var head = '<div class="agy-chat-usage-head">' +
       '<span class="agy-chat-usage-title">Antigravity Usage &amp; Quota</span>' +
       '<div class="agy-chat-usage-actions">' +
-      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-usage-refresh">Refresh</button>' +
+      '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-usage-refresh"' + rDis + '>' + rLabel + '</button>' +
       '<button type="button" class="agy-chat-usage-mini-btn" id="agy-chat-usage-close" aria-label="Close usage panel">&times;</button>' +
       '</div></div>';
 
@@ -1873,6 +1876,9 @@
     if (u.account) {
       footParts.push('<span>Account: <strong>' + escapeHtml(u.account) + '</strong></span>');
     }
+    if (state.usageFetchedAt) {
+      footParts.push('<span>Updated: <strong>' + escapeHtml(state.usageFetchedAt) + '</strong></span>');
+    }
 
     panel.innerHTML = head + '<div class="agy-chat-usage-grid">' + gemHtml + clHtml + '</div>' +
       '<div class="agy-chat-usage-foot">' + footParts.join('') + '</div>';
@@ -1882,26 +1888,27 @@
   function bindUsagePanelButtons() {
     var rBtn = el('agy-chat-usage-refresh');
     var cBtn = el('agy-chat-usage-close');
-    if (rBtn) rBtn.addEventListener('click', function () { fetchUsage(true); });
+    if (rBtn) rBtn.addEventListener('click', function () { fetchUsage(true, true); });
     if (cBtn) cBtn.addEventListener('click', function () {
       state.usageOpen = false;
       renderUsagePanel('');
     });
   }
 
-  async function fetchUsage(openPanel) {
+  async function fetchUsage(openPanel, isManual) {
     if (!state.authenticated) return;
+    if (state.usageInFlight) return;
+    state.usageInFlight = true;
     if (openPanel) {
       state.usageOpen = true;
       renderUsagePanel('');
     }
-    if (state.usageInFlight) return;
-    state.usageInFlight = true;
     try {
-      var data = await apiFetch('/api/tokens', { method: 'GET' }, 8000);
+      var data = await apiFetch('/api/tokens?_=' + Date.now(), { method: 'GET', cache: 'no-store' }, 8000);
       state.usageData = data || null;
+      state.usageFetchedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       updateUsageChip();
-      if (state.usageOpen) renderUsagePanel('');
+      if (isManual) showToast('Usage refreshed (' + state.usageFetchedAt + ')');
     } catch (err) {
       if (isAuthFailure(err)) {
         clearCaches();
@@ -1910,9 +1917,14 @@
         renderChatAuthState();
         return;
       }
-      if (state.usageOpen) renderUsagePanel('Failed to load usage: ' + (err.message || 'Gateway error'));
+      if (state.usageOpen) {
+        state.usageInFlight = false;
+        renderUsagePanel('Failed to load usage: ' + (err.message || 'Gateway error'));
+        return;
+      }
     } finally {
       state.usageInFlight = false;
+      if (state.usageOpen) renderUsagePanel('');
     }
   }
 
